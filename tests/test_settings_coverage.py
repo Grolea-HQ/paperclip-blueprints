@@ -217,3 +217,50 @@ def test_opencode_with_a_model_lands_and_a_changed_model_is_caught(tmp_path: Pat
     _edit_yaml(bundle, "illustrator", "prov/model-a", "prov/model-b")
     findings = check_settings(bundle, brief)
     assert [(f.agent, f.reason) for f in findings] == [("illustrator", "mismatch")]
+
+
+# --- section 7 stated days (feature 030, contract cadence-days C7) -----------
+
+from paperclip_blueprints.models.cadence import Cadence  # noqa: E402
+
+_NOTES = "The issue goes out on the 8th and the 22nd; a 3rd-party printer handles proofs."
+
+
+def _routine_config(brief: CompanyBrief, cadence: Cadence) -> CompanyConfig:
+    config = _crew_config(brief)
+    task = config.tasks[0].model_copy(update={"recurrence": cadence})
+    return config.model_copy(update={"tasks": [task]})
+
+
+def _write_routine(tmp_path: Path, brief: CompanyBrief, cadence: Cadence) -> Path:
+    return write_bundle(render_files(_routine_config(brief, cadence)), tmp_path / "bundle")
+
+
+def test_c7_stated_days_a_routine_fires_on_yield_nothing(tmp_path: Path) -> None:
+    brief = CompanyBrief(**_brief_kwargs(use_case_notes=_NOTES))
+    bundle = _write_routine(tmp_path, brief, Cadence.of("biweekly", day_of_month=[8, 22]))
+    assert check_settings(bundle, brief) == []
+
+
+def test_c7_stated_days_no_routine_fires_on_warn_only(tmp_path: Path) -> None:
+    """The reported failure: dates in section 7, a weekly routine in the bundle."""
+    brief = CompanyBrief(**_brief_kwargs(use_case_notes=_NOTES))
+    bundle = _write_routine(tmp_path, brief, Cadence.of("weekly"))
+    findings = check_settings(bundle, brief)
+    assert [(f.section, f.reason, f.severity) for f in findings] == [
+        (7, "cadence-day", "warn"),
+        (7, "cadence-day", "warn"),
+    ]
+    assert "8th" in findings[0].detail and "22nd" in findings[1].detail
+
+
+def test_c7_ordinals_not_introduced_by_the_are_not_stated_days(tmp_path: Path) -> None:
+    brief = CompanyBrief(**_brief_kwargs(use_case_notes="A 3rd-party printer; our 2nd editor."))
+    bundle = _write_routine(tmp_path, brief, Cadence.of("weekly"))
+    assert check_settings(bundle, brief) == []
+
+
+def test_c7_a_daily_routine_fires_on_every_stated_day(tmp_path: Path) -> None:
+    brief = CompanyBrief(**_brief_kwargs(use_case_notes=_NOTES))
+    bundle = _write_routine(tmp_path, brief, Cadence.of("daily"))
+    assert check_settings(bundle, brief) == []

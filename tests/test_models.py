@@ -1002,3 +1002,39 @@ def test_field_validation_records_that_it_was_attempted() -> None:
     with pytest.raises(BriefValidationError) as excinfo:
         parse_brief(broken)
     assert excinfo.value.fields_checked is True
+
+
+# --- several days of the month (feature 030, contract cadence-days C1) -------
+
+
+def test_cadence_states_several_days_of_the_month() -> None:
+    c = Cadence.of("monthly", day_of_month=[22, 8, 8])
+    assert c.day_of_month == [8, 22]
+    assert c.month_days == (8, 22)
+
+
+def test_a_single_day_list_is_the_single_day_cadence() -> None:
+    """One stated day has one representation, so existing dumps and baselines are unchanged."""
+    c = Cadence.of("monthly", day_of_month=[5])
+    assert c == Cadence.of("monthly", day_of_month=5)
+    assert c.model_dump()["day_of_month"] == 5
+
+
+def test_biweekly_takes_stated_days_of_the_month() -> None:
+    c = Cadence.of("biweekly", day_of_month=[8, 22])
+    assert c.month_days == (8, 22)
+
+
+@pytest.mark.parametrize("days", [[0, 8], [8, 32], []])
+def test_cadence_rejects_out_of_range_or_empty_day_lists(days: list[int]) -> None:
+    with pytest.raises(ValidationError):
+        Cadence.of("monthly", day_of_month=days)
+
+
+def test_every_day_above_28_in_a_list_is_reported() -> None:
+    assert len(Cadence.of("monthly", day_of_month=[15, 30, 31]).warnings()) == 2
+
+
+def test_months_still_do_not_qualify_biweekly() -> None:
+    with pytest.raises(ValidationError):
+        Cadence.of("biweekly", months=["jan"])

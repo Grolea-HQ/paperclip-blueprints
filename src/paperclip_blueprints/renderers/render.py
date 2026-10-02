@@ -35,6 +35,7 @@ from .frontmatter import dump_frontmatter
 from .routines import (
     DEFAULT_TIMEZONE,
     RoutineSpec,
+    cadence_advisories,
     derive_routines,
     schedules_can_intersect,
     wakes_per_active_month,
@@ -458,6 +459,10 @@ def render_files(
     # so the two cannot drift apart. The brief already canonicalised it; nothing re-validates.
     routines = derive_routines(config.tasks, config.brief.routine_timezone or DEFAULT_TIMEZONE)
     if warn is not None:
+        # Feature 030: a schedule that differs from its stated cadence (the bi-weekly 1st/15th
+        # substitution) or cannot fire every month is named, never silent.
+        for message in cadence_advisories(config.tasks):
+            warn(message)
         for message in _routine_cadence_smells(routines):
             warn(message)
         # Feature 015 US2: a differently-keyed check — same trigger, any owner. The spread in

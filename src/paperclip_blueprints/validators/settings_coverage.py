@@ -13,12 +13,14 @@ that code silenced its own report. What *is* shared is the reference resolver: w
 names is the contract, not a computation the check could legitimately do differently.
 
 Never raises on a finding. Severity is per reason: ``no-agent``, ``ambiguous`` and ``mismatch``
-fail (the CLI exits non-zero); ``overridden`` and ``note`` warn. A later kind of stated setting
-(cadence) joins by adding findings with its own section and a ``warn`` reason.
+fail (the CLI exits non-zero); ``overridden``, ``note`` and ``cadence-day`` warn. Section 7's
+stated days of the month (feature 030) join as ``cadence-day`` warnings: they are read from prose,
+so they report and never gate.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -228,6 +230,60 @@ def _run_refs(line: str) -> str:
     return parse_run_policy_line(line)[0]
 
 
+# Feature 030 / ADR-048: a day of the month stated in section 7 as "the 8th". Only "the <ordinal>"
+# counts, so "3rd-party" and "our 2nd editor" are not read as dates. Prose is read here, so these
+# findings warn and never gate.
+_STATED_DAY_RE = re.compile(r"\bthe\s+([0-9]{1,2})(st|nd|rd|th)\b", re.IGNORECASE)
+
+
+def _routine_month_days(bundle_dir: Path) -> tuple[set[int], bool]:
+    """Days of the month some routine fires on every month, and whether one fires daily."""
+    data = YAML(typ="safe").load((bundle_dir / ".paperclip.yaml").read_text(encoding="utf-8"))
+    days: set[int] = set()
+    daily = False
+    for routine in ((data or {}).get("routines") or {}).values():
+        for trigger in (routine or {}).get("triggers") or []:
+            fields = str((trigger or {}).get("cronExpression", "")).split()
+            if len(fields) != 5:
+                continue
+            dom, _, dow = fields[2], fields[3], fields[4]
+            if dom == "*":
+                daily = daily or dow == "*"
+                continue
+            days.update(int(d) for d in dom.split(",") if d.isdigit())
+    return days, daily
+
+
+def _check_stated_days(bundle_dir: Path, brief: CompanyBrief) -> list[SettingsFinding]:
+    notes = brief.use_case_notes or ""
+    stated = [
+        (int(m.group(1)), m.group(0))
+        for m in _STATED_DAY_RE.finditer(notes)
+        if 1 <= int(m.group(1)) <= 31
+    ]
+    if not stated:
+        return []
+    days, daily = _routine_month_days(bundle_dir)
+    if daily:
+        return []
+    findings: list[SettingsFinding] = []
+    seen: set[int] = set()
+    for day, text in stated:
+        if day in days or day in seen:
+            continue
+        seen.add(day)
+        findings.append(
+            SettingsFinding(
+                7,
+                text,
+                "cadence-day",
+                f"section 7 states {text.split()[-1]!r}, but no routine fires on day {day} of "
+                "the month — check the schedule the stated cadence produced",
+            )
+        )
+    return findings
+
+
 def check_settings(bundle_dir: str | Path, brief: CompanyBrief) -> list[SettingsFinding]:
     """Report every section 10/12 setting the written bundle does not carry.
 
@@ -236,20 +292,25 @@ def check_settings(bundle_dir: str | Path, brief: CompanyBrief) -> list[Settings
         brief: The brief the bundle was generated from (lines are brief-validated).
 
     Returns:
-        Findings in brief order (section 10, then 12); empty when every stated setting landed.
+        Findings in brief order (section 10, then 12, then section 7's stated days); empty when
+        every stated setting landed.
     """
     root = Path(bundle_dir)
     agents = read_bundle_agents(root)
-    return _check_section(
-        10,
-        brief.adapter_preferences or [],
-        agents,
-        refs_of=_adapter_refs,
-        fields_of=_adapter_fields,
-    ) + _check_section(
-        12,
-        brief.run_policy_preferences or [],
-        agents,
-        refs_of=_run_refs,
-        fields_of=_run_fields,
+    return (
+        _check_section(
+            10,
+            brief.adapter_preferences or [],
+            agents,
+            refs_of=_adapter_refs,
+            fields_of=_adapter_fields,
+        )
+        + _check_section(
+            12,
+            brief.run_policy_preferences or [],
+            agents,
+            refs_of=_run_refs,
+            fields_of=_run_fields,
+        )
+        + _check_stated_days(root, brief)
     )
