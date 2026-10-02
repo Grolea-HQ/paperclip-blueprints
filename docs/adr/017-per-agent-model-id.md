@@ -179,3 +179,16 @@ only the **model-tier** part from Decision §5's deferred list.
   (registered types), `packages/adapters/codex-local` (`DEFAULT_CODEX_LOCAL_MODEL =
   gpt-5.3-codex`)
 - Issue #4
+
+## Amendment, 2026-10-02 (ADR-047)
+
+Struck: "`opencode_local`/`hermes_local` and Manifest routing remain v0.2 deployer territory
+(they need env)."
+
+Corrected fact (Paperclip `v2026.916.0`, read from source): both are registered built-in adapter
+types that the importer accepts with no `adapter.config.env`. `opencode_local` additionally requires
+`adapter.config.model` in `provider/model` form, and S12 enforces that. Their credentials are host
+configuration. Both are carried when a brief states them. Only Manifest routing, which is instance
+provider configuration, stays out of the bundle. The defaults are unchanged: every role still
+defaults to `claude_local`. Design now lives in ADR-047.
+

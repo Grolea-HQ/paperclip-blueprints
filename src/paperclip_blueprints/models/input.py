@@ -205,6 +205,30 @@ class CompanyBrief(BaseModel):
 
         return resolve_timezone(v)
 
+    @field_validator("adapter_preferences")
+    @classmethod
+    def _valid_adapter_lines(cls, v: list[str] | None) -> list[str] | None:
+        """Reject section 10 settings the bundle cannot carry (feature 029 / ADR-047).
+
+        A line with an arrow is a setting; one naming hermes / opencode / Manifest, stating
+        nothing recognisable, or contradicting itself is rejected here — before generation —
+        because after generation the only remedy is a paid re-run. Arrow-less lines are notes and
+        always pass. No agent knowledge here; matching is a render concern.
+        """
+        if not v:
+            return v
+        from ..renderers.adapter import parse_adapter_line
+
+        errors: list[str] = []
+        for line in v:
+            try:
+                parse_adapter_line(line)
+            except ValueError as exc:
+                errors.append(str(exc))
+        if errors:
+            raise ValueError("; ".join(errors))
+        return v
+
     @field_validator("run_policy_preferences")
     @classmethod
     def _valid_run_policy_lines(cls, v: list[str] | None) -> list[str] | None:

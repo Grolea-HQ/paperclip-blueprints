@@ -619,6 +619,36 @@ def test_s12_rejects_adapter_env() -> None:
     assert any(x.startswith("S12") for x in exc.value.violations)
 
 
+@pytest.mark.parametrize("model", [None, "no-slash-model", "provider/"])
+def test_s12_rejects_opencode_without_a_provider_model(model: str | None) -> None:
+    """ADR-047 amendment: the importer rejects opencode_local without a provider/model id, so
+    the pre-write gate does too — a bundle that cannot import never reaches disk."""
+    config, files = _valid()
+    replacement = "type: opencode_local" + (
+        f"\n      config:\n        model: {model}" if model else ""
+    )
+    y = files[".paperclip.yaml"]
+    start = y.index("type: claude_local")
+    end = y.index("\n", y.index("model:", start))
+    files[".paperclip.yaml"] = y[:start] + replacement + y[end:]
+    with pytest.raises(BundleValidationError) as exc:
+        validate_bundle(config, files)
+    assert any(x.startswith("S12") and "opencode_local" in x for x in exc.value.violations)
+
+
+def test_s12_accepts_hermes_with_no_model_and_opencode_with_one() -> None:
+    config, files = _valid()
+    y = files[".paperclip.yaml"]
+    start = y.index("type: claude_local")
+    end = y.index("\n", y.index("model:", start))
+    files[".paperclip.yaml"] = y[:start] + "type: hermes_local" + y[end:]
+    validate_bundle(config, files)
+    files[".paperclip.yaml"] = (
+        y[:start] + "type: opencode_local\n      config:\n        model: prov/model-a" + y[end:]
+    )
+    validate_bundle(config, files)
+
+
 def test_s12_single_agent_bundle_is_clean() -> None:
     from test_templates import _config
 

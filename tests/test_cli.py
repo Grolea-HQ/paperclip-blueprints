@@ -226,6 +226,44 @@ def test_generate_default_is_full_multi_agent(tmp_path, monkeypatch) -> None:
     assert "ceo --> engineer" in (out / "README.md").read_text()
 
 
+def _brief_with_settings(tmp_path: Path, adapter_line: str) -> Path:
+    p = tmp_path / "brief.md"
+    p.write_text(VALID_BRIEF.replace("- CEO → claudelocal opus", f"- {adapter_line}"))
+    return p
+
+
+def test_generate_exits_nonzero_when_a_stated_setting_did_not_land(tmp_path, monkeypatch) -> None:
+    """Feature 029 C3.6 — loud: the bundle is written for inspection, and the run fails."""
+    _patch_client(monkeypatch, _dispatch_full)
+    brief = _brief_with_settings(tmp_path, "Engineering → codexlocal")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 1, result.output
+    assert (out / ".paperclip.yaml").exists()
+    assert "settings: fail:" in result.output
+    assert "'Engineering' names no agent" in result.output
+    assert "1 stated setting(s) did not land" in result.output
+
+
+def test_generate_succeeds_when_every_stated_setting_landed(tmp_path, monkeypatch) -> None:
+    _patch_client(monkeypatch, _dispatch_full)
+    brief = _brief_with_settings(tmp_path, "engineer → codexlocal")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "settings:" not in result.output
+    assert "codex_local" in (out / ".paperclip.yaml").read_text()
+
+
+def test_generate_note_line_warns_without_failing(tmp_path, monkeypatch) -> None:
+    _patch_client(monkeypatch, _dispatch_full)
+    brief = _brief_with_settings(tmp_path, "We may route some workers elsewhere later")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "settings: warn:" in result.output
+
+
 _OPERATIONS_NO_ECHO = """```json
 {"phase_model": "Build then polish.", "idle_state_protocol": "Idle is a success state.",
  "reporting_cadence": "Weekly.", "comm_conventions": "Async.",

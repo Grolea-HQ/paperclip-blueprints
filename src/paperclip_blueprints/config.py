@@ -41,7 +41,16 @@ AGENT_BALANCED_MODEL = "claude-sonnet-5"
 CODEX_MODEL = "gpt-5.3-codex"
 ADAPTER_CLAUDE_LOCAL = "claude_local"
 ADAPTER_CODEX_LOCAL = "codex_local"
-PORTABLE_ADAPTER_TYPES = frozenset({ADAPTER_CLAUDE_LOCAL, ADAPTER_CODEX_LOCAL})
+# Carried only when a brief states them (ADR-047 amendment). Both are registered built-ins the
+# importer accepts with no adapter.config.env; their credentials are host configuration, as
+# claude_local's are. hermes_local's model is optional (blank = Hermes's configured default);
+# opencode_local's model is REQUIRED in provider/model form — the importer rejects it otherwise,
+# so the bundle carries opencode only with a stated provider/model id (validator S12).
+ADAPTER_HERMES_LOCAL = "hermes_local"
+ADAPTER_OPENCODE_LOCAL = "opencode_local"
+PORTABLE_ADAPTER_TYPES = frozenset(
+    {ADAPTER_CLAUDE_LOCAL, ADAPTER_CODEX_LOCAL, ADAPTER_HERMES_LOCAL, ADAPTER_OPENCODE_LOCAL}
+)
 
 # USD price per MILLION tokens (input, output), for the end-of-run cost summary
 # (SC-011 of spec 002 requires that summary, so this table stays — ADR-045).

@@ -265,20 +265,36 @@ The tool uses these to set:
 
 ## 10. Adapter preferences (optional)
 
-The Paperclip docs recommend [matching the adapter to the role](https://paperclip.community/guides/adapters/mixed-adapter-teams) rather than running every agent on a default. If you have preferences, capture them here. Otherwise the tool picks defaults based on role.
+The Paperclip docs recommend [matching the adapter to the role](https://paperclip.community/guides/adapters/mixed-adapter-teams) rather than running every agent on a default. If you want a specific agent on a different model or adapter, state it here. **Leave this blank to keep the defaults — an empty section changes nothing.**
 
-**Default mapping (when this section is empty):**
+**Defaults (when this section is empty):** every agent runs on `claude_local`. The top agent (your CEO) gets the top-tier model, because it reasons over the whole company; every other agent gets the balanced model.
 
-- CEO and senior managers → `claudelocal` with Claude Opus 4.7
-- Mid-level managers → `claudelocal` with Claude Sonnet 4.6
-- Engineers / code-heavy roles → `codexlocal`
-- Persistent-memory roles (e.g., research analyst, churn analyst) → `hermeslocal`
-- Generic workers running at scale → `opencodelocal` routed through [Manifest](https://paperclip.community/guides/adapters/manifest-auto-routing) for cost-aware tier picking
+**One setting per line:** the agents on the left, an arrow (`→`, `->` or `=>`), the setting on the right.
+
+- **Model tier** — `top tier` (also `stronger`, `strongest`, `opus`) or `balanced` (also `sonnet`). The agent stays on `claude_local`; only its model changes.
+- **Codex adapter** — `codexlocal` puts the agent on `codex_local` with its own model.
+- **Hermes adapter** — `hermeslocal` puts the agent on `hermes_local`, running whatever model your Hermes install is configured with; add a `provider/model` id to pin one (`hermeslocal openrouter/<model>`). Hermes credentials live on the machine running it, not in the bundle.
+- **OpenCode adapter** — `opencodelocal provider/model`. The id is required: Paperclip refuses to import an OpenCode agent without one.
+- A tier names a Claude model, so don't combine one with codex, Hermes or OpenCode.
+- **Not carried** — Manifest routing is provider configuration on your Paperclip instance and cannot ride in a bundle. A line stating it is rejected before generation; set it up on the instance after import, or write it as a note.
+
+**Naming agents.** Name each agent by role, title or slug — `CEO` always means the top agent, whatever the planner calls it. List several with commas or "and". `writer` reaches an agent titled "Staff Writer" if it is the only agent with "writer" in its name; if two agents match (a "Copy Editor" and a "Managing Editor" for `editor`), nothing is set and the line is reported as ambiguous. Use `All engineers` (or `every engineer`) when you mean a whole group. Describe agents, not activities: `writing and editing` names no agent, because the tool never guesses that "writing" means the writer.
+
+**What you get back.** After generation the tool checks every line against the written `.paperclip.yaml`. A line that named no agent, was ambiguous, or did not land fails the run with a message naming it — the bundle is still written so you can inspect it. A line **without an arrow** is a note: it is never read as a setting, and the run lists it so you know it was not applied.
+
+Examples:
+
+- "CEO → claudelocal opus" (the default, stated explicitly)
+- "Staff Writer, Copy Editor → top tier"
+- "All engineers → codexlocal"
+- "Research Analyst → hermeslocal"
+- "Support Agent → balanced"
+- "We have a separate coding plan; route workers there later" (a note — no arrow, not applied)
 
 **Your overrides:**
 
-- [Role/slug → adapter — e.g., "CEO → claudelocal opus" or "All engineers → codexlocal"]
-- [Free text — e.g., "I have a Z.AI Coding Plan, route opencode workers there"]
+- [Agents → setting — e.g., "Staff Writer, Copy Editor → top tier"]
+- [Free-text notes — e.g., "We have a separate coding plan; route workers there later"]
 
 ---
 
@@ -342,7 +358,7 @@ One override per line, naming the agent and any of the three values (combine on 
 - `<agent>: max concurrent <N>` — cap simultaneous runs of that agent
 - `<agent>: heartbeat off` — do not wake this agent on a heartbeat (`on`/`off`)
 
-Name the agent by role, title, or slug — the same way as adapter preferences. A name that matches no agent is skipped with a warning; a bad value (e.g. `max turns 0`) is rejected before generation.
+Name the agent by role, title, or slug — the same way as adapter preferences (`CEO` always means the top agent). A bad value (e.g. `max turns 0`) is rejected before generation; a name that matches no agent, or several, fails the run after the bundle is written, naming the line.
 
 **Your overrides:**
 

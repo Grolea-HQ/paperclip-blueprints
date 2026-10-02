@@ -22,7 +22,7 @@ from ..models.output import CompanyConfig
 from ..models.project import ProjectDefinition
 from ..models.skill import SkillDefinition
 from ..models.task import TaskDefinition
-from .adapter import assign_adapters, parse_model_preferences
+from .adapter import assign_adapters, resolve_adapter_preferences
 from .budget import allocate_budgets
 from .canon import (
     canon_coverage,
@@ -417,30 +417,28 @@ def render_files(
 
     # Per-agent portable model preference (ADR-017): (adapter type, model id) derived
     # from the same role buckets, emitted under each agent's `adapter`. Never `env`.
-    # Explicit per-role model preferences from the brief (section 10 adapter_preferences)
-    # override the coarse role default's MODEL for the named roles; unspecified roles keep
-    # the default. Adapter type is unchanged (env-free, import-safe).
-    model_overrides, unmatched_prefs = parse_model_preferences(
+    # Section 10 settings (feature 029 / ADR-047) apply over the role default for the agents they
+    # name — a tier sets the model, `codexlocal` the codex worker. Every line not wholly carried is
+    # reported with its reason; nothing is skipped silently.
+    stated_adapters, adapter_issues = resolve_adapter_preferences(
         config.brief.adapter_preferences, config.agents
     )
-    adapters = assign_adapters(role_by_slug, model_overrides)
+    adapters = assign_adapters(role_by_slug, stated_adapters)
     if warn is not None:
-        for line in unmatched_prefs:
-            warn(
-                f"adapter preference {line!r} names a model tier but matched no agent role — "
-                "that role keeps its default model"
-            )
+        for issue in adapter_issues:
+            warn(f"adapter preference {issue.message}")
 
     # Per-agent run-policy overrides from the brief (feature 014 / ADR-034): a pure carrier
     # layering brief-stated caps / heartbeat toggle over the ADR-027 role base. Empty ⇒ the
-    # role base alone (byte-identical to today). Values are brief-validated; a reference that
-    # matches no agent is advisory only.
-    run_overrides, run_unmatched = parse_run_policy_preferences(
+    # role base alone (byte-identical to today). Values are brief-validated; references resolve
+    # exactly as section 10's do (ADR-047), and every one that names no agent, or several, is
+    # reported.
+    run_overrides, run_issues = parse_run_policy_preferences(
         config.brief.run_policy_preferences, config.agents
     )
     if warn is not None:
-        for line in run_unmatched:
-            warn(f"run-policy override {line!r} names no agent — no run policy is set for it")
+        for issue in run_issues:
+            warn(f"run-policy override {issue.message}")
 
     # Per-agent run-policy caps (ADR-027) + brief overrides (ADR-034). Peers under one manager
     # that end up with different turn caps are reported for the operator to judge — never

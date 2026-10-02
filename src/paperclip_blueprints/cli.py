@@ -20,6 +20,7 @@ from .generators.identity import generate_identity
 from .models.input import (
     BriefStructureError,
     BriefValidationError,
+    CompanyBrief,
     parse_brief,
     slug_divergence_warning,
 )
@@ -27,6 +28,7 @@ from .renderers.bundle import BundleError, build_and_write
 from .renderers.render import render_company_md
 from .serialisation import canon_document, dumps, inspect_document, validate_document
 from .validators import BundleValidationError
+from .validators.settings_coverage import check_settings
 
 app = typer.Typer(
     help="Generate deployable Paperclip company bundles from a Markdown brief.",
@@ -137,6 +139,26 @@ def generate(
 
     typer.echo(f"✓ Bundle written to {dest}")
     _print_cost_summary(client, verbose=verbose)
+    _report_settings_coverage(dest, brief)
+
+
+def _report_settings_coverage(dest: Path, brief: CompanyBrief) -> None:
+    """Report stated section 10/12 settings the written bundle does not carry (feature 029).
+
+    Runs over the files on disk, after the write, so the bundle stays for inspection. Any
+    ``fail`` finding exits 1: a stated setting that did not land is the operator's explicit
+    instruction silently replaced, and a zero exit would let it pass unread.
+    """
+    findings = check_settings(dest, brief)
+    for finding in findings:
+        typer.echo(f"settings: {finding.severity}: {finding.message}", err=True)
+    failed = sum(1 for f in findings if f.severity == "fail")
+    if failed:
+        typer.echo(
+            f"✗ {failed} stated setting(s) did not land — bundle written to {dest} for inspection",
+            err=True,
+        )
+        raise typer.Exit(1)
 
 
 def _print_cost_summary(client: LLMClient, *, verbose: bool) -> None:

@@ -13,8 +13,10 @@ agents:
 {% if a.slug in adapters %}
     adapter:
       type: {{ adapters[a.slug].type }}
+{% if adapters[a.slug].model %}
       config:
         model: {{ adapters[a.slug].model }}
+{% endif %}
 {% endif %}
 {% if a.slug in budgets %}
     budgetMonthlyCents: {{ budgets[a.slug] }}

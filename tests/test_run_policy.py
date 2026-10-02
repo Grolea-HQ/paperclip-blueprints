@@ -159,7 +159,9 @@ from paperclip_blueprints.renderers.run_policy import (  # noqa: E402
 
 
 def _ag(slug: str, *, title: str = "Worker", reports_to: str | None = "ceo") -> AgentDefinition:
-    return AgentDefinition(**_agent_kwargs(slug=slug, title=title, reports_to=reports_to))
+    return AgentDefinition(
+        **_agent_kwargs(slug=slug, name=title, title=title, reports_to=reports_to)
+    )
 
 
 # tri-state dataclasses
@@ -224,23 +226,68 @@ def test_parse_prefs_none_returns_empty() -> None:
 
 def test_parse_prefs_matches_by_slug() -> None:
     agents = [_ag("ceo", title="CEO", reports_to=None), _ag("research-analyst", title="Analyst")]
-    overrides, unmatched = parse_run_policy_preferences(["research-analyst: max turns 8"], agents)
-    assert unmatched == []
+    overrides, issues = parse_run_policy_preferences(["research-analyst: max turns 8"], agents)
+    assert issues == []
     assert overrides["research-analyst"].max_turns_per_run == 8
 
 
 def test_parse_prefs_is_boundary_safe() -> None:
+    # Whole hyphen-delimited words only: "lyst" is not a word of "senior-analyst".
     agents = [_ag("senior-analyst", title="Senior Analyst")]
-    overrides, unmatched = parse_run_policy_preferences(["analyst: max turns 5"], agents)
+    overrides, issues = parse_run_policy_preferences(["lyst: max turns 5"], agents)
     assert overrides == {}
-    assert unmatched == ["analyst: max turns 5"]
+    assert [i.reason for i in issues] == ["no-agent"]
+
+
+def test_parse_prefs_unique_containing_agent_is_named() -> None:
+    """Feature 029 R3: the operator writes the brief before the planner invents slugs, so a
+    reference contained in exactly one agent's name resolves to it."""
+    agents = [_ag("senior-analyst", title="Senior Analyst")]
+    overrides, issues = parse_run_policy_preferences(["analyst: max turns 5"], agents)
+    assert overrides["senior-analyst"].max_turns_per_run == 5
+    assert issues == []
 
 
 def test_parse_prefs_unmatched_reference_reported() -> None:
     agents = [_ag("ceo", title="CEO", reports_to=None)]
-    overrides, unmatched = parse_run_policy_preferences(["ghost: heartbeat off"], agents)
+    overrides, issues = parse_run_policy_preferences(["ghost: heartbeat off"], agents)
     assert overrides == {}
-    assert unmatched == ["ghost: heartbeat off"]
+    assert [(i.line, i.reason) for i in issues] == [("ghost: heartbeat off", "no-agent")]
+    assert "ceo (CEO" in issues[0].detail  # lists what the operator could have named
+
+
+def test_parse_prefs_ceo_resolves_by_role() -> None:
+    """Feature 029 US2: "CEO" names the root by its Paperclip role, whatever its slug/title."""
+    root = AgentDefinition(
+        **_agent_kwargs(
+            slug="managing-editor",
+            name="Managing Editor",
+            title="Managing Editor",
+            reports_to=None,
+            role="ceo",
+        )
+    )
+    agents = [root, _ag("writer", title="Staff Writer", reports_to="managing-editor")]
+    overrides, issues = parse_run_policy_preferences(["CEO: max concurrent 1"], agents)
+    assert issues == []
+    assert overrides["managing-editor"].max_concurrent_runs == 1
+
+
+def test_parse_prefs_ambiguous_reference_sets_nothing_and_is_reported() -> None:
+    root = AgentDefinition(
+        **_agent_kwargs(
+            slug="managing-editor",
+            name="Managing Editor",
+            title="Managing Editor",
+            reports_to=None,
+            role="ceo",
+        )
+    )
+    agents = [root, _ag("copy-editor", title="Copy Editor", reports_to="managing-editor")]
+    overrides, issues = parse_run_policy_preferences(["editor: max turns 8"], agents)
+    assert overrides == {}
+    assert [i.reason for i in issues] == ["ambiguous"]
+    assert "managing-editor" in issues[0].detail and "copy-editor" in issues[0].detail
 
 
 # per-field overlay merge

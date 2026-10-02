@@ -22,12 +22,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ..paperclip_slug import slugify_project_name
-from .adapter import _matched_ref
+from .agent_refs import AgentRef, LineIssue, resolution_issues, resolve_reference
 
 if TYPE_CHECKING:
     from ..models.agent import AgentDefinition
-    from .adapter import _AgentRef
 
 # Deployer-matching defaults: unchanged behavior unless a role tightens them.
 DEFAULT_MAX_TURNS_PER_RUN = 30
@@ -322,30 +320,27 @@ def _merge_override(a: RunPolicyOverride | None, b: RunPolicyOverride) -> RunPol
 
 def parse_run_policy_preferences(
     preferences: Sequence[str] | None,
-    agents: Sequence[_AgentRef],
-) -> tuple[dict[str, RunPolicyOverride], list[str]]:
-    """Resolve the brief's run-policy override lines to per-slug overrides (ADR-034).
+    agents: Sequence[AgentRef],
+) -> tuple[dict[str, RunPolicyOverride], list[LineIssue]]:
+    """Resolve the brief's run-policy override lines to per-slug overrides (ADR-034, ADR-047).
 
     Each line is parsed (assumed already syntactically valid — the brief validator checks that)
-    and its reference matched boundary-safe to agents by slug / title-slug / name-slug, reusing
-    the adapter matcher so operators name agents the same way as for model preferences. A
-    reference matching several agents fans out; distinct lines matching one agent merge
-    field-wise in line order (later wins).
+    and its reference resolved by :func:`~.agent_refs.resolve_reference` — the same resolver
+    section 10 uses, so operators name agents the same way in both (slug, title, name or role).
+    A reference naming several agents (an explicit group, or a list) fans out; distinct lines
+    matching one agent merge field-wise in line order (later wins).
 
-    Returns ``(overrides, unmatched)`` — ``overrides`` maps slug -> :class:`RunPolicyOverride`;
-    ``unmatched`` lists lines whose reference matched no agent (the caller warns).
+    Returns ``(overrides, issues)`` — ``overrides`` maps slug -> :class:`RunPolicyOverride`;
+    ``issues`` lists every reference that named no agent or was ambiguous (the caller warns).
     """
     if not preferences:
         return {}, []
     overrides: dict[str, RunPolicyOverride] = {}
-    unmatched: list[str] = []
+    issues: list[LineIssue] = []
     for line in preferences:
         ref, ov = parse_run_policy_line(line)
-        line_slug = slugify_project_name(ref)
-        matched = [a.slug for a in agents if _matched_ref(a, line_slug)]
-        if not matched:
-            unmatched.append(line)
-            continue
-        for slug in matched:
+        resolution = resolve_reference(ref, agents, split=True)
+        issues += resolution_issues(line, resolution, agents)
+        for slug in resolution.matched:
             overrides[slug] = _merge_override(overrides.get(slug), ov)
-    return overrides, unmatched
+    return overrides, issues
