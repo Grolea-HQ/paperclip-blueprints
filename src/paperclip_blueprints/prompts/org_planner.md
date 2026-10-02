@@ -124,6 +124,24 @@ actually needs. Do not copy it verbatim.
 {{ seed }}
 {% endif %}
 
+{% if setting_lines %}
+## Bind the operator's per-agent settings
+
+The brief states settings for agents in the operator's own words, written before your role names
+existed. For each line below, record which agents in YOUR plan it means, in `setting_bindings`:
+
+{% for sl in setting_lines %}- `{{ sl.id }}`: {{ sl.line }}
+{% endfor %}
+- The text before `→` (or before `:` for section 12 lines) names the agents. Map it to the roles
+  you created that do that work: "Writing and editing" means the agents who write and edit.
+- **Bind, never create or rename.** The org comes from the rest of this brief. A setting line is
+  never a reason to add an agent or change a title.
+- A line that names a role exactly (its slug, title, or "CEO" for the top agent) MUST include that
+  agent.
+- Use only slugs from your `agents`. If no agent in this org does the work a line names, bind it to
+  `[]` and say why in `reason`.
+- One entry per id: `{"line_id": "10.1", "agents": ["slug", ...], "reason": ""}`.
+{% endif %}
 ## Output format
 
 Return ONE fenced ```json block and nothing else, matching this shape exactly:
@@ -138,7 +156,10 @@ Return ONE fenced ```json block and nothing else, matching this shape exactly:
   ],
   "tasks": [
     {"slug": "task-slug", "name": "Readable Task Name", "project": "project-slug", "assignee": "an-agent-slug", "recurrence": null, "depends_on": []}
-  ]
+  ]{% if setting_lines %},
+  "setting_bindings": [
+    {"line_id": "10.1", "agents": ["an-agent-slug"], "reason": ""}
+  ]{% endif %}
 }
 ```
 {% if single_agent %}

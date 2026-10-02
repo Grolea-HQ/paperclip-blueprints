@@ -29,6 +29,15 @@ def _check_slug(v: str) -> str:
     return v
 
 
+def planned_role(reports_to: str | None) -> str | None:
+    """The Paperclip role an agent imports with: ``ceo`` for the org root, else none.
+
+    One definition, read where agents are generated and where planner bindings are checked, so
+    "CEO" names the same agent before and after content generation (feature 031).
+    """
+    return "ceo" if reports_to is None else None
+
+
 class AgentStub(BaseModel):
     """One planned agent: enough to drive per-agent content generation."""
 
@@ -37,6 +46,11 @@ class AgentStub(BaseModel):
     title: str
     reports_to: str | None
     skills: list[str]
+
+    @property
+    def role(self) -> str | None:
+        """The role this agent will import with (see :func:`planned_role`)."""
+        return planned_role(self.reports_to)
 
     @field_validator("slug")
     @classmethod
@@ -91,12 +105,27 @@ class TaskStub(BaseModel):
         return _check_slug(v)
 
 
+class SettingBinding(BaseModel):
+    """The planner's record of which agents a stated brief setting means (feature 031, ADR-049).
+
+    A section 10 or 12 line names agents in the operator's words, written before any slug
+    exists. The planner, which invents the roles, records which of its agents each line means.
+    ``line_id`` is the id the prompt gave the line (``"10.1"``, ``"12.2"``); an empty ``agents``
+    list must say why in ``reason``.
+    """
+
+    line_id: str
+    agents: list[str]
+    reason: str = ""
+
+
 class OrgPlan(BaseModel):
     """The planned org skeleton: agents + projects + tasks, fully cross-referenced."""
 
     agents: list[AgentStub]
     projects: list[ProjectStub] = []
     tasks: list[TaskStub] = []
+    setting_bindings: list[SettingBinding] = []
 
     @model_validator(mode="after")
     def _check_structure(self) -> OrgPlan:

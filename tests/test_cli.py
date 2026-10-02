@@ -264,6 +264,31 @@ def test_generate_note_line_warns_without_failing(tmp_path, monkeypatch) -> None
     assert "settings: warn:" in result.output
 
 
+def test_generate_prints_planner_bindings_and_lands_them(tmp_path, monkeypatch) -> None:
+    """Feature 031 C4/C5 — a line no name can resolve lands through the planner's binding."""
+    bound_org = _ORG_FULL.replace(
+        "]}\n```",
+        '], "setting_bindings": [{"line_id": "10.1", "agents": ["engineer"], "reason": ""}]}\n```',
+    )
+    assert "setting_bindings" in bound_org
+
+    def dispatch(**kwargs: object) -> str:
+        if "org" in str(kwargs["system"]).lower() and "identity" not in str(kwargs["system"]):
+            return bound_org
+        return _dispatch_full(**kwargs)
+
+    _patch_client(monkeypatch, dispatch)
+    brief = _brief_with_settings(tmp_path, "Shipping the build → codexlocal")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert (
+        "binding: 10.1 'Shipping the build → codexlocal' → engineer (bound by planner)"
+        in result.output
+    )
+    assert "codex_local" in (out / ".paperclip.yaml").read_text()
+
+
 _OPERATIONS_NO_ECHO = """```json
 {"phase_model": "Build then polish.", "idle_state_protocol": "Idle is a success state.",
  "reporting_cadence": "Weekly.", "comm_conventions": "Async.",

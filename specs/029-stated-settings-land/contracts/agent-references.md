@@ -26,9 +26,10 @@ No stemming, synonyms or inflection beyond R1's single `s`.
 
 ## Splitting (section 10 only)
 
-The left side is first resolved whole. If it matches any agent (R1–R3), it is not split. Otherwise it is
-split on commas and on the word `and`, and each part resolves independently; the line's outcome is
-the union of matches plus every part's ambiguity / no-match.
+The left side is split on commas and on the word `and`, and each part resolves independently; the
+line's outcome is the union of matches plus every part's ambiguity / no-match. It is not split when
+the whole text is exactly one agent's reference (a title containing "and"). (Amended by feature 031:
+a partial whole-text match used to stop the split, silently dropping the other parts.)
 
 ## Postconditions (asserted by `tests/test_agent_refs.py`)
 

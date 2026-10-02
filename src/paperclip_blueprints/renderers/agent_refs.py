@@ -26,7 +26,7 @@ Pure and deterministic; matched slugs keep agent order.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -61,11 +61,14 @@ class Resolution:
         matched: Slugs named, in agent order.
         ambiguous: ``(part, candidate slugs)`` for each part that named several agents (R4).
         unmatched: Parts that named no agent (R5), as written.
+        exact: The subset of ``matched`` named exactly (R1 group or R2) — not inferred by
+            containment. A planner binding must include these (feature 031).
     """
 
     matched: tuple[str, ...] = ()
     ambiguous: tuple[tuple[str, tuple[str, ...]], ...] = ()
     unmatched: tuple[str, ...] = ()
+    exact: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -99,7 +102,7 @@ def _resolve_one(text: str, agents: Sequence[AgentRef]) -> Resolution:
         group = tuple(
             a.slug for a in agents if any(_contains(r, noun) for r in agent_references(a))
         )
-        return Resolution(matched=group) if group else Resolution(unmatched=(text,))
+        return Resolution(matched=group, exact=group) if group else Resolution(unmatched=(text,))
 
     # R2 — an agent reference contained whole in the stated text; drop nested (less specific).
     exact: list[tuple[str, str]] = []
@@ -113,7 +116,7 @@ def _resolve_one(text: str, agents: Sequence[AgentRef]) -> Resolution:
             for slug, ref in exact
             if not any(other != ref and _contains(other, ref) for _, other in exact)
         )
-        return Resolution(matched=kept)
+        return Resolution(matched=kept, exact=kept)
 
     # R3/R4 — the stated text contained in an agent's reference.
     containing = tuple(
@@ -132,23 +135,29 @@ def resolve_reference(text: str, agents: Sequence[AgentRef], *, split: bool = Fa
     Args:
         text: The reference as the operator wrote it.
         agents: The agents to resolve against.
-        split: When the whole text names no agent, resolve its comma / ``and`` separated parts
-            independently (section 10 lists). A text that names an agent as a whole — a title
-            containing "and", say — is never split.
+        split: Resolve comma / ``and`` separated parts independently (section 10 lists). A text
+            that is exactly one agent's reference — a title containing "and", say — is never
+            split.
 
     Returns:
         A :class:`Resolution`; matched slugs are de-duplicated and kept in agent order.
     """
     whole = _resolve_one(text, agents)
-    if whole.matched or not split:
+    if not split:
         return whole
     parts = [p.strip() for p in _SPLIT_RE.split(text) if p.strip()]
-    if len(parts) <= 1:
+    stated = slugify_project_name(text)
+    # Not split only when the whole text IS one agent's reference ("Research and Development
+    # Lead"). A partial whole-text match must not stop the split: "CEO, writer" matches the CEO
+    # as a whole, and stopping there silently dropped the writer.
+    if len(parts) <= 1 or any(stated in agent_references(a) for a in agents):
         return whole
     results = [_resolve_one(p, agents) for p in parts]
     named = {s for r in results for s in r.matched}
+    exact = {s for r in results for s in r.exact}
     return Resolution(
         matched=tuple(a.slug for a in agents if a.slug in named),
+        exact=tuple(a.slug for a in agents if a.slug in exact),
         ambiguous=tuple(x for r in results for x in r.ambiguous),
         unmatched=tuple(x for r in results for x in r.unmatched),
     )
@@ -206,3 +215,34 @@ def resolution_issues(
         for part in resolution.unmatched
     ]
     return issues
+
+
+def resolve_stated_line(
+    line: str,
+    refs: str,
+    agents: Sequence[AgentRef],
+    bound: Mapping[str, Sequence[str]] | None = None,
+    reasons: Mapping[str, str] | None = None,
+) -> tuple[tuple[str, ...], list[LineIssue]]:
+    """The agents one stated setting line reaches, and its issues (feature 031).
+
+    A line the planner bound (``bound``: line text -> slugs) reaches exactly those agents — the
+    binding was already checked to include every agent the line names exactly. A line it bound
+    to no agent is reported with the planner's reason. Any other line resolves by name, exactly
+    as before bindings existed.
+    """
+    if bound is not None and line in bound:
+        named = set(bound[line])
+        slugs = tuple(a.slug for a in agents if a.slug in named)
+        if slugs:
+            return slugs, []
+        reason = (reasons or {}).get(line, "").strip() or "no reason given"
+        return (), [
+            LineIssue(
+                line,
+                "no-agent",
+                f"the planner bound it to no agent ({reason}) — nothing was set for it",
+            )
+        ]
+    resolution = resolve_reference(refs, agents, split=True)
+    return resolution.matched, resolution_issues(line, resolution, agents)

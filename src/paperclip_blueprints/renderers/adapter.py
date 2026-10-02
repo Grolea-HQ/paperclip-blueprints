@@ -27,7 +27,7 @@ from ..config import (
     CODEX_MODEL,
 )
 from ..paperclip_slug import slugify_project_name
-from .agent_refs import AgentRef, LineIssue, resolution_issues, resolve_reference
+from .agent_refs import AgentRef, LineIssue, resolve_stated_line
 
 
 @dataclass(frozen=True)
@@ -239,13 +239,17 @@ def parse_adapter_line(line: str) -> AdapterLine | None:
 
 
 def resolve_adapter_preferences(
-    preferences: Sequence[str] | None, agents: Sequence[AgentRef]
+    preferences: Sequence[str] | None,
+    agents: Sequence[AgentRef],
+    bound: Mapping[str, Sequence[str]] | None = None,
+    reasons: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, AdapterLine], list[LineIssue]]:
     """Resolve the brief's section 10 lines to the setting governing each named agent.
 
-    Lines are assumed brief-validated (:func:`parse_adapter_line` raised nothing). Each setting's
-    references resolve through :func:`~.agent_refs.resolve_reference` (lists split on commas and
-    "and"); a later line naming the same agent wins.
+    Lines are assumed brief-validated (:func:`parse_adapter_line` raised nothing). A line the
+    planner bound (``bound``, feature 031) reaches those agents; any other resolves by name through
+    :func:`~.agent_refs.resolve_reference` (lists split on commas and "and"). A later line naming
+    the same agent wins.
 
     Returns:
         ``(stated, issues)`` — ``stated`` maps slug -> governing :class:`AdapterLine`;
@@ -263,9 +267,9 @@ def resolve_adapter_preferences(
                 LineIssue(line, "note", "has no arrow, so it is a note — no setting is carried")
             )
             continue
-        resolution = resolve_reference(parsed.refs, agents, split=True)
-        issues += resolution_issues(line, resolution, agents)
-        for slug in resolution.matched:
+        matched, line_issues = resolve_stated_line(line, parsed.refs, agents, bound, reasons)
+        issues += line_issues
+        for slug in matched:
             if (earlier := stated.get(slug)) is not None and earlier.line != line:
                 issues.append(
                     LineIssue(

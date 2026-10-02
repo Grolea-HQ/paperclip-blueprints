@@ -245,6 +245,7 @@ async def _gather_full(
             tasks=list(tasks),
             operations=operations,
             goal_hierarchy=goal_hierarchy,
+            setting_bindings=plan.setting_bindings,
         )
     except Exception as exc:  # noqa: BLE001 - pydantic ValidationError surfaces cleanly
         raise GenerationError(f"assembled bundle failed validation: {exc}") from exc
@@ -453,6 +454,7 @@ def build_and_write(
     model: str | None = None,
     force: bool = False,
     progress: Callable[[str], None] | None = None,
+    on_config: Callable[[CompanyConfig], None] | None = None,
 ) -> Path:
     """Generate, validate, and atomically write a bundle (full or single-agent).
 
@@ -465,6 +467,8 @@ def build_and_write(
 
     ``progress`` is an optional callback invoked with a short status line at the start
     of each major stage; it defaults to silent so library callers stay quiet.
+    ``on_config`` receives the validated config once the bundle is written — the CLI reads
+    the planner's setting bindings from it (feature 031).
     """
     emit = progress or _noop_progress
     if single_agent:
@@ -478,7 +482,10 @@ def build_and_write(
     except BundleValidationError as exc:
         _dump_failed(files, output_dir, exc)
         raise
-    return write_bundle(files, output_dir, force=force)
+    dest = write_bundle(files, output_dir, force=force)
+    if on_config is not None:
+        on_config(config)
+    return dest
 
 
 def _dump_failed(

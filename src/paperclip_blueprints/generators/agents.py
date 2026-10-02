@@ -15,6 +15,7 @@ from ..config import STRUCTURAL_MODEL
 from ..models.agent import AgentDefinition, AgentSoul
 from ..models.company import CompanyDefinition
 from ..models.input import CompanyBrief
+from ..models.org_plan import planned_role
 from .client import GenerationError, LLMClient, render_prompt, strict_json_schema
 from .handoffs import handoff_schema, parse_handoffs
 from .org import AgentStub
@@ -131,7 +132,7 @@ def generate_agent(
         body["receives_from"] = []
         body["hands_to"] = []
     # The root agent imports as the CEO; every other agent leaves role unset.
-    role = "ceo" if stub.reports_to is None else None
+    role = planned_role(stub.reports_to)
     try:
         return AgentDefinition(
             slug=stub.slug,

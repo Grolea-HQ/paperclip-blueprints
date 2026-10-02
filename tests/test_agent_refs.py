@@ -95,3 +95,21 @@ def test_unsplit_reference_keeps_and_inside() -> None:
     agents = [_Ag("writer", "Writer", "Writer"), _Ag("editor", "Editor", "Editor")]
     # Whole text names both agents exactly (R2) — no split needed.
     assert resolve_reference("writer and editor", agents).matched == ("writer", "editor")
+
+
+# --- exact matches are the guardrail for planner bindings (feature 031) -------
+
+
+def test_exact_matches_are_marked() -> None:
+    agents = [_CEO, _Ag("staff-writer", "Staff Writer", "Staff Writer")]
+    assert resolve_reference("CEO", agents).exact == ("managing-editor",)
+    assert resolve_reference("writer", agents).exact == ()  # R3 containment is not exact
+    group = resolve_reference("All writers", agents)
+    assert group.exact == ("staff-writer",)  # an explicit group is exact
+
+
+def test_split_parts_keep_their_exact_matches() -> None:
+    agents = [_CEO, _Ag("staff-writer", "Staff Writer", "Staff Writer")]
+    r = resolve_reference("CEO, writer", agents, split=True)
+    assert r.matched == ("managing-editor", "staff-writer")
+    assert r.exact == ("managing-editor",)

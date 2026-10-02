@@ -23,6 +23,7 @@ from ..models.project import ProjectDefinition
 from ..models.skill import SkillDefinition
 from ..models.task import TaskDefinition
 from .adapter import assign_adapters, resolve_adapter_preferences
+from .bindings import binding_reasons, bound_agents
 from .budget import allocate_budgets
 from .canon import (
     canon_coverage,
@@ -421,8 +422,11 @@ def render_files(
     # Section 10 settings (feature 029 / ADR-047) apply over the role default for the agents they
     # name — a tier sets the model, `codexlocal` the codex worker. Every line not wholly carried is
     # reported with its reason; nothing is skipped silently.
+    # Lines the planner bound (feature 031) reach the agents it named; the rest resolve by name.
+    bound = bound_agents(config.brief, config.setting_bindings)
+    reasons = binding_reasons(config.brief, config.setting_bindings)
     stated_adapters, adapter_issues = resolve_adapter_preferences(
-        config.brief.adapter_preferences, config.agents
+        config.brief.adapter_preferences, config.agents, bound, reasons
     )
     adapters = assign_adapters(role_by_slug, stated_adapters)
     if warn is not None:
@@ -435,7 +439,7 @@ def render_files(
     # exactly as section 10's do (ADR-047), and every one that names no agent, or several, is
     # reported.
     run_overrides, run_issues = parse_run_policy_preferences(
-        config.brief.run_policy_preferences, config.agents
+        config.brief.run_policy_preferences, config.agents, bound, reasons
     )
     if warn is not None:
         for issue in run_issues:

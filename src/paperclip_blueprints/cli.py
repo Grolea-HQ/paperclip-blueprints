@@ -7,6 +7,7 @@ are stubbed until their stories are implemented.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import typer
@@ -24,6 +25,9 @@ from .models.input import (
     parse_brief,
     slug_divergence_warning,
 )
+from .models.org_plan import SettingBinding
+from .models.output import CompanyConfig
+from .renderers.bindings import describe_bindings
 from .renderers.bundle import BundleError, build_and_write
 from .renderers.render import render_company_md
 from .serialisation import canon_document, dumps, inspect_document, validate_document
@@ -119,6 +123,7 @@ def generate(
         typer.echo(f"brief OK: {brief.name} ({brief.slug}) — generating {kind} bundle", err=True)
 
     client = _make_client()
+    configs: list[CompanyConfig] = []
     try:
         dest = build_and_write(
             brief,
@@ -128,6 +133,7 @@ def generate(
             model=model,
             force=force,
             progress=lambda msg: typer.echo(msg, err=True),
+            on_config=configs.append,
         )
     except BundleValidationError as exc:
         typer.echo(f"generation failed: {exc}", err=True)
@@ -139,17 +145,23 @@ def generate(
 
     typer.echo(f"✓ Bundle written to {dest}")
     _print_cost_summary(client, verbose=verbose)
-    _report_settings_coverage(dest, brief)
+    bindings = configs[0].setting_bindings if configs else []
+    if configs:
+        for line in describe_bindings(brief, configs[0].agents, bindings):
+            typer.echo(f"binding: {line}", err=True)
+    _report_settings_coverage(dest, brief, bindings)
 
 
-def _report_settings_coverage(dest: Path, brief: CompanyBrief) -> None:
+def _report_settings_coverage(
+    dest: Path, brief: CompanyBrief, bindings: Sequence[SettingBinding] = ()
+) -> None:
     """Report stated section 10/12 settings the written bundle does not carry (feature 029).
 
     Runs over the files on disk, after the write, so the bundle stays for inspection. Any
     ``fail`` finding exits 1: a stated setting that did not land is the operator's explicit
     instruction silently replaced, and a zero exit would let it pass unread.
     """
-    findings = check_settings(dest, brief)
+    findings = check_settings(dest, brief, bindings)
     for finding in findings:
         typer.echo(f"settings: {finding.severity}: {finding.message}", err=True)
     failed = sum(1 for f in findings if f.severity == "fail")

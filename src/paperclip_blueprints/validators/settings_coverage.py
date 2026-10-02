@@ -21,7 +21,7 @@ so they report and never gate.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,8 +36,10 @@ from ..config import (
     CODEX_MODEL,
 )
 from ..models.input import CompanyBrief
+from ..models.org_plan import SettingBinding
 from ..renderers.adapter import _TIER_MODEL, parse_adapter_line
-from ..renderers.agent_refs import resolution_issues, resolve_reference
+from ..renderers.agent_refs import resolve_stated_line
+from ..renderers.bindings import binding_reasons, bound_agents
 from ..renderers.run_policy import parse_run_policy_line
 
 _FAIL_REASONS = frozenset({"no-agent", "ambiguous", "mismatch"})
@@ -165,6 +167,8 @@ def _check_section(
     *,
     refs_of: Any,
     fields_of: Any,
+    bound: Mapping[str, Sequence[str]],
+    reasons: Mapping[str, str],
 ) -> list[SettingsFinding]:
     """Compare each line's stated fields with the written values, later line winning per field."""
     stated: list[tuple[str, tuple[str, ...], dict[tuple[str, ...], str]]] = []
@@ -176,10 +180,10 @@ def _check_section(
                 SettingsFinding(section, line, "note", "has no arrow — a note; nothing is carried")
             )
             continue
-        resolution = resolve_reference(refs_of(line), agents, split=True)
-        for issue in resolution_issues(line, resolution, agents):
+        matched, issues = resolve_stated_line(line, refs_of(line), agents, bound, reasons)
+        for issue in issues:
             findings.append(SettingsFinding(section, line, issue.reason, issue.detail))
-        stated.append((line, resolution.matched, fields))
+        stated.append((line, matched, fields))
 
     by_agent = {a.slug: a for a in agents}
     for i, (line, slugs, fields) in enumerate(stated):
@@ -284,12 +288,19 @@ def _check_stated_days(bundle_dir: Path, brief: CompanyBrief) -> list[SettingsFi
     return findings
 
 
-def check_settings(bundle_dir: str | Path, brief: CompanyBrief) -> list[SettingsFinding]:
+def check_settings(
+    bundle_dir: str | Path,
+    brief: CompanyBrief,
+    bindings: Sequence[SettingBinding] = (),
+) -> list[SettingsFinding]:
     """Report every section 10/12 setting the written bundle does not carry.
 
     Args:
         bundle_dir: A written bundle directory (``.paperclip.yaml`` + ``agents/``).
         brief: The brief the bundle was generated from (lines are brief-validated).
+        bindings: The planner's setting bindings (feature 031). Which agents a line means is the
+            stated contract, so a bound line is checked against the agents it was bound to;
+            whether their values landed is still read from the files alone.
 
     Returns:
         Findings in brief order (section 10, then 12, then section 7's stated days); empty when
@@ -297,6 +308,8 @@ def check_settings(bundle_dir: str | Path, brief: CompanyBrief) -> list[Settings
     """
     root = Path(bundle_dir)
     agents = read_bundle_agents(root)
+    bound = bound_agents(brief, bindings)
+    reasons = binding_reasons(brief, bindings)
     return (
         _check_section(
             10,
@@ -304,6 +317,8 @@ def check_settings(bundle_dir: str | Path, brief: CompanyBrief) -> list[Settings
             agents,
             refs_of=_adapter_refs,
             fields_of=_adapter_fields,
+            bound=bound,
+            reasons=reasons,
         )
         + _check_section(
             12,
@@ -311,6 +326,8 @@ def check_settings(bundle_dir: str | Path, brief: CompanyBrief) -> list[Settings
             agents,
             refs_of=_run_refs,
             fields_of=_run_fields,
+            bound=bound,
+            reasons=reasons,
         )
         + _check_stated_days(root, brief)
     )

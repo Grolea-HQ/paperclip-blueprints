@@ -8,12 +8,15 @@ and are re-exported here for callers that import them from the generator.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from typing import Any
 
 from ..config import STRUCTURAL_MODEL
 from ..models.company import CompanyDefinition
 from ..models.input import CompanyBrief
 from ..models.org_plan import AgentStub, OrgPlan, ProjectStub, TaskStub
 from ..paperclip_slug import dedupe_slug, slugify_project_name
+from ..renderers.bindings import StatedLine, binding_problems, stated_setting_lines
 from .client import GenerationError, LLMClient, render_prompt, strict_json_schema
 
 _log = logging.getLogger(__name__)
@@ -46,8 +49,12 @@ def generate_org_plan(
             projects/tasks (the v0.1a size-one path).
         seed: optional pattern-seed context (US2) injected into the prompt.
     """
+    # Feature 031: the stated setting lines, offered for binding (none ⇒ the prompt and the call
+    # are exactly what they were).
+    setting_lines = [] if single_agent else stated_setting_lines(brief)
     prompt = render_prompt(
         "org_planner",
+        setting_lines=setting_lines,
         name=company.name,
         north_star=company.north_star,
         we_are=company.we_are,
@@ -63,6 +70,7 @@ def generate_org_plan(
         user=prompt,
         what="org plan",
         schema=strict_json_schema(OrgPlan),
+        check=_bindings_check(setting_lines) if setting_lines else None,
     )
     try:
         plan = OrgPlan(**payload)
@@ -108,7 +116,32 @@ def _normalize_project_slugs(plan: OrgPlan) -> OrgPlan:
         for task in plan.tasks
     ]
     # Rebuild via the constructor so OrgPlan's cross-reference validator re-runs.
-    return OrgPlan(agents=plan.agents, projects=new_projects, tasks=new_tasks)
+    return OrgPlan(
+        agents=plan.agents,
+        projects=new_projects,
+        tasks=new_tasks,
+        setting_bindings=plan.setting_bindings,
+    )
+
+
+def _bindings_check(lines: list[StatedLine]) -> Callable[[dict[str, Any]], None]:
+    """Re-sample a plan whose setting bindings are unsound (ADR-043 seam; feature 031).
+
+    Only the bindings are judged here. A plan that fails its own structural validation is left to
+    the validation after the call, exactly as before this feature, so this check changes nothing
+    about how a structurally broken plan is handled.
+    """
+
+    def check(payload: dict[str, Any]) -> None:
+        try:
+            plan = OrgPlan(**payload)
+        except Exception:  # noqa: BLE001 - structural failures are judged after the call
+            return
+        problems = binding_problems(plan.agents, lines, plan.setting_bindings)
+        if problems:
+            raise GenerationError("setting_bindings: " + "; ".join(problems))
+
+    return check
 
 
 def generate_org(

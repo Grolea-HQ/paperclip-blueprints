@@ -18,11 +18,11 @@ bounded poller gets low turns).
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .agent_refs import AgentRef, LineIssue, resolution_issues, resolve_reference
+from .agent_refs import AgentRef, LineIssue, resolve_stated_line
 
 if TYPE_CHECKING:
     from ..models.agent import AgentDefinition
@@ -321,6 +321,8 @@ def _merge_override(a: RunPolicyOverride | None, b: RunPolicyOverride) -> RunPol
 def parse_run_policy_preferences(
     preferences: Sequence[str] | None,
     agents: Sequence[AgentRef],
+    bound: Mapping[str, Sequence[str]] | None = None,
+    reasons: Mapping[str, str] | None = None,
 ) -> tuple[dict[str, RunPolicyOverride], list[LineIssue]]:
     """Resolve the brief's run-policy override lines to per-slug overrides (ADR-034, ADR-047).
 
@@ -339,8 +341,8 @@ def parse_run_policy_preferences(
     issues: list[LineIssue] = []
     for line in preferences:
         ref, ov = parse_run_policy_line(line)
-        resolution = resolve_reference(ref, agents, split=True)
-        issues += resolution_issues(line, resolution, agents)
-        for slug in resolution.matched:
+        matched, line_issues = resolve_stated_line(line, ref, agents, bound, reasons)
+        issues += line_issues
+        for slug in matched:
             overrides[slug] = _merge_override(overrides.get(slug), ov)
     return overrides, issues

@@ -20,6 +20,7 @@ from .company import CompanyDefinition
 from .goal import GoalHierarchy
 from .input import CompanyBrief
 from .operations import OperationsDefinition
+from .org_plan import SettingBinding
 from .project import ProjectDefinition
 from .skill import SkillDefinition
 from .task import TaskDefinition
@@ -36,6 +37,9 @@ class CompanyConfig(BaseModel):
     projects: list[ProjectDefinition] = Field(default_factory=list)
     tasks: list[TaskDefinition] = Field(default_factory=list)
     operations: OperationsDefinition | None = None
+    setting_bindings: list[SettingBinding] = Field(default_factory=list)
+    """The planner's binding of each stated section 10/12 line to agents (feature 031). Empty for
+    a bundle whose brief states none, or whose planner bound none — those lines resolve by name."""
     goal_hierarchy: GoalHierarchy | None = None
     """The reasoned north-star → sub-goals tree (ADR-025). Additive and optional: a bundle
     may carry only the flat ``company.goals`` list (backward-compat), but when present every
