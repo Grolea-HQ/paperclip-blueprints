@@ -138,9 +138,11 @@ def generate(
     except BundleValidationError as exc:
         typer.echo(f"generation failed: {exc}", err=True)
         typer.echo(f"rejected bundle written to {output}-failed/ for inspection", err=True)
+        _print_cost_summary(client, verbose=verbose)  # a rejected bundle was still paid for
         raise typer.Exit(1) from exc
     except (GenerationError, BundleError, MissingAPIKeyError) as exc:
         typer.echo(f"generation failed: {exc}", err=True)
+        _print_cost_summary(client, verbose=verbose)
         raise typer.Exit(1) from exc
 
     typer.echo(f"✓ Bundle written to {dest}")

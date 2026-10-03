@@ -404,7 +404,11 @@ def _check_idle_state(protocol: str) -> list[str]:
         "without",
         "no longer",
     )
-    for sentence in re.split(r"[.\n;]", text):
+    # Clauses, not just sentences: a dash or colon joins two statements, and a correct protocol
+    # often explains itself after one ("the schedule is the liveness — a lingering in_progress
+    # issue re-wakes the agent"). Read as one unit, the cue and the status from different
+    # clauses falsely failed a correct bundle; each clause still has to pass on its own.
+    for sentence in re.split(r"[.\n;:]|\s[—–-]{1,2}\s", text):
         if not any(s in sentence for s in ("in_progress", "in progress", "inprogress")):
             continue
         if any(c in sentence for c in cues) and not any(n in sentence for n in negations):

@@ -336,6 +336,23 @@ def test_generate_prints_cost_summary(tmp_path, monkeypatch) -> None:
     assert "est. $" in result.output
 
 
+def test_a_failed_run_still_prints_what_it_spent(tmp_path, monkeypatch) -> None:
+    """A rejected bundle was still paid for; the operator needs that figure most then."""
+
+    def failing_ops_with_usage(**kwargs: object) -> tuple[str, tuple[int, int]]:
+        if "operations" in str(kwargs["system"]).lower():
+            return (_OPERATIONS_NO_ECHO, (5, 7))
+        return (_dispatch_full(**kwargs), (5, 7))
+
+    _patch_client(monkeypatch, failing_ops_with_usage)
+    brief = _write_brief(tmp_path)
+    result = runner.invoke(
+        app, ["generate", "--input", str(brief), "--output", str(tmp_path / "out")]
+    )
+    assert result.exit_code == 1
+    assert "cost:" in result.output
+
+
 def test_generate_invalid_brief_exits_nonzero(tmp_path, monkeypatch) -> None:
     _patch_client(monkeypatch)
     bad = tmp_path / "bad.md"
