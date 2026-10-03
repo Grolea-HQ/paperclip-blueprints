@@ -64,6 +64,15 @@ _BY_ROLE: dict[str, AdapterChoice] = {
 CODEX_ALTERNATIVE = AdapterChoice(ADAPTER_CODEX_LOCAL, CODEX_MODEL)
 
 
+def cost_class(choice: AdapterChoice) -> str:
+    """The budget cost class of an adapter choice (ADR-050): ``top`` on the top-tier model.
+
+    Anything else — the balanced tier, and adapters whose model price this tool cannot know
+    (codex, hermes, opencode) — is ``balanced``.
+    """
+    return "top" if choice.model == AGENT_TOP_TIER_MODEL else "balanced"
+
+
 def assign_adapters(
     role_by_slug: dict[str, str], stated: Mapping[str, AdapterLine] | None = None
 ) -> dict[str, AdapterChoice]:

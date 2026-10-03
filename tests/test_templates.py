@@ -330,6 +330,21 @@ def test_budgets_render_when_cap_present() -> None:
     assert ceo + cto <= 100 * 100  # within the cap
 
 
+def test_a_stated_top_tier_moves_the_rendered_cap() -> None:
+    """ADR-050: the budget follows the model the agent ships on, stated or default."""
+    base = _capped_full(100, "balanced")
+    upgraded_brief = base.brief.model_copy(update={"adapter_preferences": ["CTO → top tier"]})
+    upgraded = base.model_copy(update={"brief": upgraded_brief})
+
+    def caps(config: CompanyConfig) -> dict[str, int]:
+        data = YAML(typ="safe").load(render_files(config)[".paperclip.yaml"])
+        return {s: a["budgetMonthlyCents"] for s, a in data["agents"].items()}
+
+    before, after = caps(base), caps(upgraded)
+    assert after["cto"] > before["cto"]
+    assert sum(after.values()) == sum(before.values()) == 100 * 70
+
+
 def test_no_budget_keys_when_no_cap() -> None:
     # US2: default fixture has no cap → no budget figures at all.
     out = _full_files()[".paperclip.yaml"]

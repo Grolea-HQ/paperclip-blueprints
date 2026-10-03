@@ -22,7 +22,7 @@ from ..models.output import CompanyConfig
 from ..models.project import ProjectDefinition
 from ..models.skill import SkillDefinition
 from ..models.task import TaskDefinition
-from .adapter import assign_adapters, resolve_adapter_preferences
+from .adapter import assign_adapters, cost_class, resolve_adapter_preferences
 from .bindings import binding_reasons, bound_agents
 from .budget import allocate_budgets
 from .canon import (
@@ -390,10 +390,10 @@ def render_files(
     """
     manager_slugs = {a.reports_to for a in config.agents if a.reports_to is not None}
 
-    # Per-agent budgets (ADR-012): derive a budgetMonthlyCents from the company
-    # cap, scaled by governance and weighted by the same role buckets TOOLS.md
-    # uses. Empty when no cap is stated. ``role_by_slug`` is built in agent order
-    # so the allocation is deterministic.
+    # Per-agent budgets (ADR-012, ADR-050): derive a budgetMonthlyCents from the company cap,
+    # scaled by governance and weighted by the cost of each agent's model and its cadence. The
+    # allocation itself runs below, once the adapters are known. Empty when no cap is stated.
+    # Agent order is kept throughout, so the allocation is deterministic.
     # Cadence weighting (ADR-012 amendment): an agent's cap is also weighted by how often its
     # recurring tasks wake it. An agent driven by several routines is funded for its BUSIEST
     # one — the cap has to cover the heaviest month, not an average of them. An agent with no
@@ -407,16 +407,6 @@ def render_files(
         wakes_by_slug[task.assignee] = wakes if current is None else max(current, wakes)
 
     role_by_slug = {a.slug: _role_bucket(a, a.slug in manager_slugs) for a in config.agents}
-    allocation = allocate_budgets(
-        role_by_slug,
-        config.brief.governance_position,
-        config.brief.capital_monthly_eur,
-        wakes_by_slug,
-    )
-    if allocation.warning is not None and warn is not None:
-        warn(allocation.warning)
-    capital_set = config.brief.capital_monthly_eur is not None
-
     # Per-agent portable model preference (ADR-017): (adapter type, model id) derived
     # from the same role buckets, emitted under each agent's `adapter`. Never `env`.
     # Section 10 settings (feature 029 / ADR-047) apply over the role default for the agents they
@@ -432,6 +422,18 @@ def render_files(
     if warn is not None:
         for issue in adapter_issues:
             warn(f"adapter preference {issue.message}")
+
+    # Budgets follow the model each agent actually ships on (ADR-050) — computed AFTER the
+    # adapters, so a stated or planner-bound tier moves the cap with it.
+    allocation = allocate_budgets(
+        {slug: cost_class(choice) for slug, choice in adapters.items()},
+        config.brief.governance_position,
+        config.brief.capital_monthly_eur,
+        wakes_by_slug,
+    )
+    if allocation.warning is not None and warn is not None:
+        warn(allocation.warning)
+    capital_set = config.brief.capital_monthly_eur is not None
 
     # Per-agent run-policy overrides from the brief (feature 014 / ADR-034): a pure carrier
     # layering brief-stated caps / heartbeat toggle over the ADR-027 role base. Empty ⇒ the

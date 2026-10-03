@@ -1,9 +1,10 @@
 """Per-agent budget allocation (ADR-012).
 
 Derives a per-agent monthly budget in integer cents from the company-level
-``capital_monthly_eur`` cap, scaled by governance position and weighted by role.
+``capital_monthly_eur`` cap, scaled by governance position and weighted by the cost of
+the model each agent ships on (ADR-050) and by how often it wakes (ADR-012 amendment).
 Pure and deterministic — no I/O, no floats in the result, no dependence on
-iteration order beyond the (stable) order of the supplied ``role_by_slug``.
+iteration order beyond the (stable) order of the supplied ``class_by_slug``.
 
 The emitted figure maps to Paperclip's per-agent ``budgetMonthlyCents`` field
 (verified against the official docs and ``company-portability.ts`` per ADR-007).
@@ -20,10 +21,15 @@ from dataclasses import dataclass
 # is exact integer arithmetic: cap_eur * 100 cents * pct/100 == cap_eur * pct.
 GOVERNANCE_PCT = {"tight": 50, "balanced": 70, "loose": 90}
 
-# Relative share by role bucket (from ``render._role_bucket``): an owner/CEO
-# reasons over the whole company and tends to run a pricier adapter; generic
-# workers are cheapest.
-ROLE_WEIGHT = {"owner": 4, "manager": 3, "engineering": 2, "generic": 1}
+# Relative share by the cost class of the model an agent ships on (ADR-050). The weight is the
+# list-price ratio of the two Claude tiers — 5:3 for both input and output at the time of
+# writing — because a cap has to cover what the agent's runs cost, and the model is what sets
+# that price. This replaced a role weighting (owner 4 … generic 1), which was a proxy for the
+# same thing ("an owner tends to run a pricier adapter") and went wrong exactly when the brief
+# put a non-owner on the stronger model: the writer whose writing is the product received the
+# smallest cap. Adapters whose model price this tool cannot know (codex, hermes, opencode) are
+# classed balanced by the caller.
+COST_WEIGHT = {"top": 5, "balanced": 3}
 
 # Smallest useful per-agent budget (€1), honored when the pool is large enough.
 FLOOR_CENTS = 100
@@ -82,7 +88,7 @@ class BudgetAllocation:
 
 
 def allocate_budgets(
-    role_by_slug: dict[str, str],
+    class_by_slug: dict[str, str],
     governance_position: str,
     capital_monthly_eur: int | None,
     wakes_by_slug: dict[str, int | None] | None = None,
@@ -90,34 +96,34 @@ def allocate_budgets(
     """Derive a per-agent monthly budget (integer cents) from the company cap.
 
     Args:
-        role_by_slug: Agent slug -> role bucket ("owner" | "manager" |
-            "engineering" | "generic"), in a stable iteration order.
+        class_by_slug: Agent slug -> the cost class of the model it ships on
+            (``"top"`` | ``"balanced"``), in a stable iteration order.
         governance_position: "tight" | "balanced" | "loose".
         capital_monthly_eur: The company monthly cap in euros, or ``None``.
         wakes_by_slug: Agent slug -> wakes per ACTIVE month (see :func:`wake_weight`), or
-            ``None`` to weight by role alone. Omitting it reproduces the pre-amendment
+            ``None`` to weight by cost class alone. Omitting it reproduces the pre-amendment
             allocation exactly, so a bundle whose tasks carry no cadence is unchanged.
 
     Returns:
         A :class:`BudgetAllocation`. ``cents`` is empty when ``capital_monthly_eur``
-        is ``None``; otherwise it covers exactly the agents in ``role_by_slug`` and
+        is ``None``; otherwise it covers exactly the agents in ``class_by_slug`` and
         sums to ``capital_monthly_eur * GOVERNANCE_PCT[governance_position]`` — always
         within ``capital_monthly_eur * 100`` (the hard cap invariant, ADR-012).
     """
     if capital_monthly_eur is None:
         return BudgetAllocation(cents={}, warning=None)
 
-    slugs = list(role_by_slug)
+    slugs = list(class_by_slug)
     n = len(slugs)
     if n == 0:
         return BudgetAllocation(cents={}, warning=None)
 
     scaled_pool = capital_monthly_eur * GOVERNANCE_PCT[governance_position]
     if wakes_by_slug is None:
-        weights = {s: ROLE_WEIGHT[role_by_slug[s]] for s in slugs}
+        weights = {s: COST_WEIGHT[class_by_slug[s]] for s in slugs}
     else:
         weights = {
-            s: ROLE_WEIGHT[role_by_slug[s]] * wake_weight(wakes_by_slug.get(s)) for s in slugs
+            s: COST_WEIGHT[class_by_slug[s]] * wake_weight(wakes_by_slug.get(s)) for s in slugs
         }
     total_weight = sum(weights.values())
     # Highest-weight agent receives any rounding remainder; ``max`` keeps the
