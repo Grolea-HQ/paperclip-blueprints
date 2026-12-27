@@ -4,7 +4,7 @@ This guide covers getting the paperclip-blueprints project running on a fresh ma
 
 **Most people should use the Claude skill,** which needs no API key: follow the [README quickstart](README.md#quickstart-the-claude-skill). The rest of this guide covers the CLI and working on the code.
 
-> 📖 For a narrative walkthrough, see [How to use Paperclip Blueprints](https://www.grolea.com/insights/how-to-use-paperclip-blueprints).
+> 📖 For a narrative walkthrough, see [How to use Paperclip Blueprints](https://grolea.com/insights/how-to-use-paperclip-blueprints).
 
 ---
 
