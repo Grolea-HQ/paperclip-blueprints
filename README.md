@@ -20,7 +20,9 @@ There are two ways to run it. Both use the same prompts, checks, renderer and va
 
 ## Quickstart: the Claude skill
 
-You need [uv](https://docs.astral.sh/uv/) (or Python 3.11+ with pip). Build the skill and install it for every project in Claude Code:
+**In the Claude app or on claude.ai,** download [paperclip-blueprint.zip](https://github.com/Grolea-HQ/paperclip-blueprints/releases/latest/download/paperclip-blueprint.zip) from the latest release and upload it under Settings → Capabilities → Skills. Code execution must be on, with network access that allows installing packages from PyPI. The skill does not run in the Claude API's skills container, which has no network access.
+
+**In Claude Code,** you need [uv](https://docs.astral.sh/uv/) (or Python 3.11+ with pip). Build the skill and install it for every project:
 
 ```bash
 git clone https://github.com/Grolea-HQ/paperclip-blueprints.git
@@ -44,9 +46,7 @@ In Claude Code, `/paperclip-blueprint` followed by your request always loads the
 
 Claude writes each file's content in your session, and this repo's code renders and validates the bundle. When Claude drafts the brief from a project, you also get a list of where each answer came from, and it asks you for what it could not find. Nothing is generated until you confirm the brief.
 
-**On claude.ai,** upload `dist/paperclip-blueprint.zip` under Settings → Capabilities → Skills. Code execution must be on, with network access that allows installing packages from PyPI. The skill does not run in the Claude API's skills container, which has no network access.
-
-**What it needs.** The built skill is self-contained apart from four Python packages, which `uv` fetches on the first run. Without `uv`, run `pip install pydantic jinja2 ruamel.yaml tzdata` once. When a version is tagged, its [release](https://github.com/Grolea-HQ/paperclip-blueprints/releases) carries the same zip.
+**What it needs.** The built skill is self-contained apart from four Python packages, which `uv` fetches on the first run. Without `uv`, run `pip install pydantic jinja2 ruamel.yaml tzdata` once. Each [release](https://github.com/Grolea-HQ/paperclip-blueprints/releases) carries the zip that `scripts/build_skill.py` builds, which also lands at `dist/paperclip-blueprint.zip`.
 
 Every CLI option and its skill equivalent is listed in [cli-parity.md](skill/paperclip-blueprint/references/cli-parity.md). The design is recorded in [ADR-051](docs/adr/051-a-standalone-skill-drives-the-generators-without-an-api-key.md).
 
