@@ -55,7 +55,7 @@ revision this project has noticed was noticed by importing.
 hand in the package metadata, there are no release tags, and it moves only when someone remembers to
 move it. So the stamp in a bundle's `README.md` identifies a range of builds, not a build.
 
-The claim covers bundles generated at **v0.1.0a2 or later**. Earlier stamps are unqualified: a
+The claim covers bundles generated at **v0.1.0 or later**. Earlier stamps are unqualified: a
 bundle stamped with an earlier version may predate ADR-053.
 
 If you need to know precisely what a bundle was generated against, regenerate it. For a pre-release
