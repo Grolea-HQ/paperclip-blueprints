@@ -117,5 +117,11 @@ def test_the_restructured_template_no_longer_absorbs_its_trailing_sections() -> 
 
     removed = [m for m in before if m not in after]
     assert [m.split(":")[0] for m in removed] == ["run_policy_preferences"]
-    assert [m for m in after if m not in before] == []
+    # The baseline also predates two parser fixes. The unfilled "we are" placeholder was
+    # accepted as an answer because the section's closing `---` followed it, and section 2's
+    # guidance was accepted as the north star because it mentions the field by name.
+    assert [m for m in after if m not in before] == [
+        "north_star: Field required",
+        "we_are: Field required",
+    ]
     assert all(m.endswith("Field required") for m in after)

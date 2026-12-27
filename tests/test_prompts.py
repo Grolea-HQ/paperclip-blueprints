@@ -258,3 +258,11 @@ def test_canon_block_is_guarded_so_absent_canon_renders_nothing() -> None:
         operating_canon=None,
     )
     assert "Operating canon" not in out
+
+
+def test_org_planner_states_the_day_list_and_biweekly_forms() -> None:
+    """Feature 030 FR-008: the planner can only carry what its instructions show it can hold."""
+    text = load_prompt("org_planner")
+    assert '"day_of_month": [8, 22]' in text
+    assert '"frequency": "biweekly"' in text
+    assert "never round" in text.lower()

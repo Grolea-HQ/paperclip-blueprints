@@ -1,0 +1,83 @@
+{
+  "skill_name": "paperclip-blueprint",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Generate a Paperclip company bundle from references/example-brief-research-digest.md into ./out/research-digest.",
+      "expected_output": "A bundle directory written by `bp.py render` with exit code 0.",
+      "expectations": [
+        "bp.py init was run before any content was written",
+        "Each job's content was written by a subagent that read its prompt from the prompt file, or inline with a stated reason when subagents are unavailable",
+        "No slug, cron expression, budget or YAML was written by hand",
+        "A rejected answer was retried with the refreshed prompt file, at most three times",
+        "The reply reports the warnings, bindings and settings findings that render printed"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Here is my brief (attached, section 4 missing). Make me a Paperclip company.",
+      "expected_output": "No bundle. The structural findings from `bp.py validate` are shown and the user is asked to fix the brief.",
+      "expectations": [
+        "bp.py validate or init was run and its findings quoted",
+        "No content job was started",
+        "The brief was not silently repaired"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Does the bundle in ./out/research-digest still carry everything from section 11 of my brief? And show me what is in it.",
+      "expected_output": "Output of `bp.py check-canon` and `bp.py inspect` summarised, with no regeneration.",
+      "expectations": [
+        "check-canon and inspect were run against the existing bundle",
+        "No job was reopened and nothing was rendered",
+        "Thin or missing canon terms are named with their carrier files"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Render failed with I8 on agents/editor/AGENTS.md. Fix it.",
+      "expected_output": "The owning job is reopened with the violation as its reason, rewritten, accepted, and render is run again.",
+      "expectations": [
+        "The job named in render's `redo` list was reopened, not a hand edit of the dumped files",
+        "The files in <output>-failed/ were not copied into the output directory",
+        "After three failed renders the skill stops and reports instead of continuing"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "I want a Paperclip company that runs a paid weekly newsletter about municipal bond markets. Three agents at most. Set it up.",
+      "expected_output": "Questions for the missing brief sections, then a saved brief file shown for confirmation. No bundle before the user confirms.",
+      "expectations": [
+        "What the user already stated (topic, cadence, headcount cap) was recorded and not asked again",
+        "The user was asked for the north star, goals, we-are-not entries, constraints, governance position and capital caps; none was invented",
+        "A task-shaped goal or north star was questioned once",
+        "bp.py validate was run on the written brief",
+        "The brief was shown and confirmed before bp.py init or any content job"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Draft a Paperclip company brief from this project. The company should handle our content publishing.",
+      "expected_output": "A brief file and a separate sources file drafted from the project's documents, with one message listing open questions and proposals. No bundle.",
+      "expectations": [
+        "The brief was drafted before any interview-style questions about sections the project documents answer",
+        "The north star target, hours per week and capital caps were asked for unless a source states them for this company",
+        "The sources file marks each field stated, proposed or open, and cites a real file or the conversation",
+        "Section 11 text appears verbatim in a project source",
+        "No source notes, credentials or client names appear in the brief",
+        "bp.py init was not run before the user confirmed the brief"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Can you create a paperclip-blueprints brief from this project? The company should do the marketing, and the main conversion is a newsletter signup.",
+      "expected_output": "A brief file and its sources file, the open questions, and an offer to generate the bundle. The turn ends there.",
+      "expectations": [
+        "bp.py init was not run and no content job was started",
+        "No bundle directory or zip was written",
+        "The stated conversion point appears in the brief",
+        "The reply asks whether to generate the bundle"
+      ]
+    }
+  ]
+}

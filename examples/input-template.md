@@ -28,19 +28,19 @@ These are the bar to write to and the check to finish against — read them befo
 - [ ] Hours/week and capital caps filled in
 - [ ] No `[bracketed placeholders]` remain
 
-The `blueprints validate --input <this-file>.md` command runs this checklist for you without making any Anthropic API calls.
+The Claude skill checks most of this list before it generates anything, and so does `blueprints validate --input <this-file>.md`. Neither reports blank hours or capital caps, so check those yourself.
 
 ---
 
 ## What this file produces
 
-Once filled out, run:
+Once it is filled out, give it to Claude with the `paperclip-blueprint` skill installed and ask for a Paperclip company. Or use the CLI, which needs an Anthropic API key:
 
 ```bash
-# Single-agent slice (v0.1a)
+# One agent
 blueprints generate --input <this-file>.md --output <output-dir>/ --single-agent
 
-# Full bundle (v0.1b)
+# Full company
 blueprints generate --input <this-file>.md --output <output-dir>/
 ```
 
@@ -49,17 +49,15 @@ The tool will produce a directory matching Paperclip's bundle structure:
 - `.paperclip.yaml` — runtime config (sidebar, agents map, projects map)
 - `COMPANY.md` — your identity content (Identity, We are, We are not, Constraints, Goals, North star)
 - `README.md` — auto-generated overview with mermaid org chart
-- `OPERATIONS.md` — phase model, idle-state protocol, approval rules, anti-drift checks (v0.1b only)
-- `PROJECT-INVENTORY.md` — starter projects and deliverables tracker (v0.1b only)
+- `OPERATIONS.md` — phase model, idle-state protocol, approval rules, anti-drift checks (full company only)
+- `PROJECT-INVENTORY.md` — starter projects and deliverables tracker (full company only)
 - `agents/<slug>/` per agent — AGENTS.md, SOUL.md, HEARTBEAT.md, TOOLS.md
-- `projects/<slug>/PROJECT.md` per starter project (v0.1b only)
-- `tasks/<slug>/TASK.md` per starter task (v0.1b only)
+- `projects/<slug>/PROJECT.md` per starter project (full company only)
+- `tasks/<slug>/TASK.md` per starter task (full company only)
 - `skills/<slug>/SKILL.md` per shared skill
 - `LICENSE.txt`
 
-Total generation time: 1-3 minutes for v0.1a, 5-10 minutes for a full v0.1b bundle (parallelized across agents and skills).
-
-The generated bundle imports via Paperclip's import UI.
+Import it by uploading the generated `<output-dir>.zip` on Paperclip's import page, or with `paperclipai company import <output-dir> --target new`.
 
 ---
 
@@ -216,7 +214,7 @@ If you pick a pattern, the tool uses it as a starting template — suggested age
 
 **Your choice:** [pattern slug, or custom]
 
-**These notes are binding.** The org planner treats what you write here as decisive. State an explicit roster (named agents) or a headcount cap and the tool produces exactly that org — it will not add roles or split one role into a sub-team. State which work runs on a **standing schedule** (a cadence like "Mon/Wed/Fri" or "monthly") and those tasks become **recurring** — each yields a routine in `.paperclip.yaml`, and one stated cadence maps to exactly one recurring task. Everything else is handoff- or heartbeat-driven, not a standing schedule.
+**These notes are binding.** The org planner treats what you write here as decisive. State an explicit roster (named agents) or a headcount cap and the tool produces exactly that org — it will not add roles or split one role into a sub-team. State which work runs on a **standing schedule** (a cadence like "Mon/Wed/Fri" or "monthly") and those tasks become **recurring** — each yields a routine in `.paperclip.yaml`, and one stated cadence maps to exactly one recurring task. Everything else is handoff- or heartbeat-driven, not a standing schedule. Dates bind: "on the 8th and the 22nd" fires on exactly those days. "Every other week" with no dates cannot be expressed as a schedule, so it runs on the 1st and 15th and the run says so — state dates to choose them.
 
 **Notes if customizing the pattern:** [Free text — e.g., "Exactly four agents: CEO, signal-scanner, opportunity-strategist, senior-analyst; no sub-teams. Only two cadences are scheduled — a Mon/Wed/Fri signal scan and a monthly board package; everything else is handoff/heartbeat-driven."]
 
@@ -265,20 +263,36 @@ The tool uses these to set:
 
 ## 10. Adapter preferences (optional)
 
-The Paperclip docs recommend [matching the adapter to the role](https://paperclip.community/guides/adapters/mixed-adapter-teams) rather than running every agent on a default. If you have preferences, capture them here. Otherwise the tool picks defaults based on role.
+The Paperclip docs recommend [matching the adapter to the role](https://paperclip.community/guides/adapters/mixed-adapter-teams) rather than running every agent on a default. If you want a specific agent on a different model or adapter, state it here. **Leave this blank to keep the defaults — an empty section changes nothing.**
 
-**Default mapping (when this section is empty):**
+**Defaults (when this section is empty):** every agent runs on `claude_local`. The top agent (your CEO) gets the top-tier model, because it reasons over the whole company; every other agent gets the balanced model.
 
-- CEO and senior managers → `claudelocal` with Claude Opus 4.7
-- Mid-level managers → `claudelocal` with Claude Sonnet 4.6
-- Engineers / code-heavy roles → `codexlocal`
-- Persistent-memory roles (e.g., research analyst, churn analyst) → `hermeslocal`
-- Generic workers running at scale → `opencodelocal` routed through [Manifest](https://paperclip.community/guides/adapters/manifest-auto-routing) for cost-aware tier picking
+**One setting per line:** the agents on the left, an arrow (`→`, `->` or `=>`), the setting on the right.
+
+- **Model tier** — `top tier` (also `stronger`, `strongest`, `opus`) or `balanced` (also `sonnet`). The agent stays on `claude_local`; only its model changes.
+- **Codex adapter** — `codexlocal` puts the agent on `codex_local` with its own model.
+- **Hermes adapter** — `hermeslocal` puts the agent on `hermes_local`, running whatever model your Hermes install is configured with; add a `provider/model` id to pin one (`hermeslocal openrouter/<model>`). Hermes credentials live on the machine running it, not in the bundle.
+- **OpenCode adapter** — `opencodelocal provider/model`. The id is required: Paperclip refuses to import an OpenCode agent without one.
+- A tier names a Claude model, so don't combine one with codex, Hermes or OpenCode.
+- **Not carried** — Manifest routing is provider configuration on your Paperclip instance and cannot ride in a bundle. A line stating it is rejected before generation; set it up on the instance after import, or write it as a note.
+
+**Naming agents.** You usually write this before the org exists, so name agents the way you think of them — a role (`Staff Writer`, `CEO`) or the work they do (`Writing and editing`). The planner, which invents the roles, records which of its agents each line means, and the run prints that binding for every line so you can see the judgement it made. Two things are never left to judgement: an agent you name exactly (by slug, title, or `CEO` for the top agent) is always included, and a setting line never adds or renames an agent — the org comes from section 7. Use `All engineers` (or `every engineer`) to mean a whole group. A line the planner leaves unbound falls back to matching names: `writer` reaches the one agent with "writer" in its name, and a name that fits several agents sets nothing and is reported as ambiguous.
+
+**What you get back.** After generation the tool checks every line against the written `.paperclip.yaml`. A line that named no agent, was ambiguous, or did not land fails the run with a message naming it — the bundle is still written so you can inspect it. A line **without an arrow** is a note: it is never read as a setting, and the run lists it so you know it was not applied.
+
+Examples:
+
+- "CEO → claudelocal opus" (the default, stated explicitly)
+- "Staff Writer, Copy Editor → top tier"
+- "All engineers → codexlocal"
+- "Research Analyst → hermeslocal"
+- "Support Agent → balanced"
+- "We have a separate coding plan; route workers there later" (a note — no arrow, not applied)
 
 **Your overrides:**
 
-- [Role/slug → adapter — e.g., "CEO → claudelocal opus" or "All engineers → codexlocal"]
-- [Free text — e.g., "I have a Z.AI Coding Plan, route opencode workers there"]
+- [Agents → setting — e.g., "Staff Writer, Copy Editor → top tier"]
+- [Free-text notes — e.g., "We have a separate coding plan; route workers there later"]
 
 ---
 
@@ -342,7 +356,7 @@ One override per line, naming the agent and any of the three values (combine on 
 - `<agent>: max concurrent <N>` — cap simultaneous runs of that agent
 - `<agent>: heartbeat off` — do not wake this agent on a heartbeat (`on`/`off`)
 
-Name the agent by role, title, or slug — the same way as adapter preferences. A name that matches no agent is skipped with a warning; a bad value (e.g. `max turns 0`) is rejected before generation.
+Name the agent by role, title, or slug — the same way as adapter preferences (`CEO` always means the top agent). A bad value (e.g. `max turns 0`) is rejected before generation; a name that matches no agent, or several, fails the run after the bundle is written, naming the line.
 
 **Your overrides:**
 

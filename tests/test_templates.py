@@ -97,7 +97,7 @@ def test_exact_file_set() -> None:
 def test_paperclip_yaml_schema_and_sidebar() -> None:
     out = render_files(_config())[".paperclip.yaml"]
     assert "schema: paperclip/v1" in out
-    assert "agents: [ceo]" in out
+    assert 'agents: ["ceo"]' in out
     assert "projects: []" in out
 
 
@@ -162,7 +162,7 @@ def test_agents_md_frontmatter_and_sections() -> None:
     out = render_files(_config())["agents/ceo/AGENTS.md"]
     assert "schema: agentcompanies/v1" in out
     assert "reportsTo: null" in out
-    assert "skills: [release-checklist]" in out
+    assert 'skills: ["release-checklist"]' in out
     for heading in (
         "## Mandate",
         "## Triggers",
@@ -300,8 +300,8 @@ def test_full_readme_multi_node_mermaid_with_edges() -> None:
 
 def test_full_paperclip_yaml_maps() -> None:
     out = _full_files()[".paperclip.yaml"]
-    assert "agents: [ceo, cto]" in out
-    assert "projects: [launch-v1]" in out
+    assert 'agents: ["ceo", "cto"]' in out
+    assert 'projects: ["launch-v1"]' in out
     assert "launch-v1:" in out  # bare project key in the projects map
 
 
@@ -328,6 +328,21 @@ def test_budgets_render_when_cap_present() -> None:
     assert ceo > cto  # owner outweighs a generic report
     assert ceo + cto == 100 * 70  # balanced pool, exact
     assert ceo + cto <= 100 * 100  # within the cap
+
+
+def test_a_stated_top_tier_moves_the_rendered_cap() -> None:
+    """ADR-050: the budget follows the model the agent ships on, stated or default."""
+    base = _capped_full(100, "balanced")
+    upgraded_brief = base.brief.model_copy(update={"adapter_preferences": ["CTO → top tier"]})
+    upgraded = base.model_copy(update={"brief": upgraded_brief})
+
+    def caps(config: CompanyConfig) -> dict[str, int]:
+        data = YAML(typ="safe").load(render_files(config)[".paperclip.yaml"])
+        return {s: a["budgetMonthlyCents"] for s, a in data["agents"].items()}
+
+    before, after = caps(base), caps(upgraded)
+    assert after["cto"] > before["cto"]
+    assert sum(after.values()) == sum(before.values()) == 100 * 70
 
 
 def test_no_budget_keys_when_no_cap() -> None:

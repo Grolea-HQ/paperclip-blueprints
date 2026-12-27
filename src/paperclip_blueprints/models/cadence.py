@@ -22,7 +22,7 @@ import re
 from collections.abc import Sequence
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 Frequency = Literal["daily", "weekly", "biweekly", "monthly", "quarterly", "yearly"]
 
@@ -48,7 +48,10 @@ _FREQ_ALIASES = {"annual": "yearly", "annually": "yearly", "fortnightly": "biwee
 
 # Frequencies that a given part may qualify. A part outside its set is a planning error.
 _WEEKDAY_FREQUENCIES = {"weekly", "biweekly"}
-_MONTHDAY_FREQUENCIES = {"monthly", "quarterly", "yearly"}
+# Bi-weekly takes stated dates (feature 030): "every other week, on the 8th and the 22nd" is
+# scheduled on those dates, the only way cron can express it.
+_MONTHDAY_FREQUENCIES = {"monthly", "quarterly", "yearly", "biweekly"}
+_MONTHS_FREQUENCIES = {"quarterly", "yearly"}
 
 # Above this, a day-of-month does not occur in every month the cadence covers.
 _SHORTEST_MONTH = 28
@@ -86,8 +89,11 @@ class Cadence(BaseModel):
     frequency: Frequency
     days_of_week: list[int] | None = None
     """Cron day-of-week values (Sun=0). Weekly cadences only. Accepts names on input."""
-    day_of_month: int | None = Field(default=None, ge=1, le=31)
-    """Monthly-or-rarer cadences only."""
+    day_of_month: int | list[int] | None = None
+    """One or more days of the month (1–31). Monthly-or-rarer and bi-weekly cadences only.
+
+    A list normalises to sorted unique days, and a one-day list to the plain int, so one stated
+    day has one representation (feature 030). Read it through :attr:`month_days`."""
     months: list[int] | None = None
     """Month numbers (Jan=1). Quarterly/yearly cadences only. Accepts names on input."""
 
@@ -105,6 +111,33 @@ class Cadence(BaseModel):
         if v is None or not isinstance(v, list):
             return v
         return sorted({_as_dow(d) for d in v})
+
+    @field_validator("day_of_month", mode="before")
+    @classmethod
+    def _normalise_days_of_month(cls, v: object) -> object:
+        if not isinstance(v, list):
+            return v
+        if not v:
+            raise ValueError("day_of_month must state at least one day, or be omitted")
+        days = sorted({int(d) for d in v})
+        return days[0] if len(days) == 1 else days
+
+    @field_validator("day_of_month", mode="after")
+    @classmethod
+    def _days_in_range(cls, v: int | list[int] | None) -> int | list[int] | None:
+        for d in [v] if isinstance(v, int) else v or []:
+            if not 1 <= d <= 31:
+                raise ValueError(f"day of month must be 1–31, got {d}")
+        return v
+
+    @property
+    def month_days(self) -> tuple[int, ...]:
+        """The stated days of the month, sorted; empty when none is stated."""
+        if self.day_of_month is None:
+            return ()
+        if isinstance(self.day_of_month, int):
+            return (self.day_of_month,)
+        return tuple(self.day_of_month)
 
     @field_validator("months", mode="before")
     @classmethod
@@ -136,21 +169,21 @@ class Cadence(BaseModel):
         if self.months is not None:
             if not self.months:
                 raise ValueError("months must state at least one month, or be omitted")
-            if self.frequency not in _MONTHDAY_FREQUENCIES:
+            if self.frequency not in _MONTHS_FREQUENCIES:
                 raise ValueError(
-                    f"months applies to {sorted(_MONTHDAY_FREQUENCIES)} cadences, "
+                    f"months applies to {sorted(_MONTHS_FREQUENCIES)} cadences, "
                     f"not {self.frequency!r}"
                 )
         return self
 
     def warnings(self) -> list[str]:
         """Advisory notes about a valid but consequential cadence."""
-        if self.day_of_month is not None and self.day_of_month > _SHORTEST_MONTH:
-            return [
-                f"day {self.day_of_month} of the month does not occur in every month — "
-                "this routine will not fire in the short ones"
-            ]
-        return []
+        return [
+            f"day {d} of the month does not occur in every month — "
+            "this routine will not fire on it in the short ones"
+            for d in self.month_days
+            if d > _SHORTEST_MONTH
+        ]
 
     @classmethod
     def of(
@@ -158,7 +191,7 @@ class Cadence(BaseModel):
         frequency: str,
         *,
         days_of_week: Sequence[int | str] | None = None,
-        day_of_month: int | None = None,
+        day_of_month: int | Sequence[int] | None = None,
         months: Sequence[int | str] | None = None,
     ) -> Cadence:
         """Construct a Cadence from human-readable parts (``"tue"``, ``"jan"``).
@@ -171,7 +204,9 @@ class Cadence(BaseModel):
             {
                 "frequency": frequency,
                 "days_of_week": list(days_of_week) if days_of_week is not None else None,
-                "day_of_month": day_of_month,
+                "day_of_month": (
+                    list(day_of_month) if isinstance(day_of_month, Sequence) else day_of_month
+                ),
                 "months": list(months) if months is not None else None,
             }
         )

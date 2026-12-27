@@ -278,6 +278,16 @@ def _check_adapter_fields(yaml_text: str) -> list[str]:
                 f"S12: agent {slug!r} adapter.config.env must not be emitted "
                 f"(provider routing/base URLs/credentials stay operator-environment)"
             )
+        # ADR-047 amendment: the importer rejects opencode_local unless the model is in
+        # provider/model form (a non-empty part either side of the first slash).
+        if atype == "opencode_local":
+            model = config.get("model") if isinstance(config, dict) else None
+            head, slash, tail = str(model or "").strip().partition("/")
+            if not (head and slash and tail):
+                v.append(
+                    f"S12: agent {slug!r} adapter.type 'opencode_local' needs adapter.config.model "
+                    f"in provider/model form, got {model!r}"
+                )
     return v
 
 
@@ -394,7 +404,11 @@ def _check_idle_state(protocol: str) -> list[str]:
         "without",
         "no longer",
     )
-    for sentence in re.split(r"[.\n;]", text):
+    # Clauses, not just sentences: a dash or colon joins two statements, and a correct protocol
+    # often explains itself after one ("the schedule is the liveness — a lingering in_progress
+    # issue re-wakes the agent"). Read as one unit, the cue and the status from different
+    # clauses falsely failed a correct bundle; each clause still has to pass on its own.
+    for sentence in re.split(r"[.\n;:]|\s[—–-]{1,2}\s", text):
         if not any(s in sentence for s in ("in_progress", "in progress", "inprogress")):
             continue
         if any(c in sentence for c in cues) and not any(n in sentence for n in negations):

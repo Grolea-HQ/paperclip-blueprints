@@ -7,6 +7,8 @@ US3/US4 land in later increments.
 
 from __future__ import annotations
 
+import pytest
+
 from paperclip_blueprints.generators.client import load_prompt
 from paperclip_blueprints.models.output import CompanyConfig
 from paperclip_blueprints.renderers.render import render_files
@@ -142,3 +144,28 @@ def test_s14_flags_a_missing_hiring_gate() -> None:
         "requireBoardApprovalForNewAgents: true", "requireBoardApprovalForNewAgents: false"
     )
     assert any(x.startswith("S14") for x in check_schema_shape(config, files))
+
+
+def test_v_idle_reads_dash_separated_clauses_separately() -> None:
+    """A correct protocol explaining WHY, in a clause after a dash, is not a violation.
+
+    "The schedule is the liveness — a lingering in_progress issue re-wakes the agent" states the
+    rule's reason; the cue and the status sit in different clauses. Splitting only on full stops
+    joined them and rejected a correct bundle.
+    """
+    ok = (
+        "NEVER leave an issue `in_progress` as a liveness marker. The routine schedule is the "
+        "liveness — a lingering `in_progress` issue re-wakes the agent endlessly."
+    )
+    assert _check_idle_state(ok) == []
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Keep the issue in_progress as a liveness marker — the next wake continues it.",
+        "Between runs: leave the tracking issue in_progress so the agent stays alive.",
+    ],
+)
+def test_v_idle_still_catches_a_violation_next_to_a_dash(bad: str) -> None:
+    assert _check_idle_state(bad)

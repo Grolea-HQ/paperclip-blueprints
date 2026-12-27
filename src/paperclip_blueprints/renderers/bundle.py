@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import tempfile
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -245,6 +246,7 @@ async def _gather_full(
             tasks=list(tasks),
             operations=operations,
             goal_hierarchy=goal_hierarchy,
+            setting_bindings=plan.setting_bindings,
         )
     except Exception as exc:  # noqa: BLE001 - pydantic ValidationError surfaces cleanly
         raise GenerationError(f"assembled bundle failed validation: {exc}") from exc
@@ -383,7 +385,7 @@ def _check_full(files: dict[str, str]) -> None:
         fm = files[f"agents/{slug}/AGENTS.md"]
         m = re.search(r"^skills:\s*\[(.*?)\]", fm, re.MULTILINE)
         if m:
-            referenced |= {s.strip() for s in m.group(1).split(",") if s.strip()}
+            referenced |= {s.strip().strip("\"'") for s in m.group(1).split(",") if s.strip()}
     # Built-in skills (ADR-023) resolve against the instance catalog, not the bundle, so
     # they are valid references without a SKILL.md.
     dangling = referenced - skill_slugs - BUILTIN_SKILLS
@@ -444,6 +446,45 @@ def write_bundle(files: dict[str, str], output_dir: str | Path, *, force: bool =
     return dest
 
 
+def write_import_zip(bundle_dir: Path, *, force: bool = False) -> Path | None:
+    """Write ``<bundle_dir>.zip`` beside a written bundle, for Paperclip's web import.
+
+    The importer reads STORE and DEFLATE entries and refuses any entry that uses a data
+    descriptor, which is what a file manager's "compress" command produces. Writing to a
+    seekable file lets ``zipfile`` put sizes in the local headers instead. The entry times are
+    fixed, so the zip depends on the bundle's contents alone.
+
+    Args:
+        bundle_dir: A bundle directory that has just been written.
+        force: Replace an existing zip.
+
+    Returns:
+        The zip's path, or None when one is already there and ``force`` is not set. That file
+        may hold an earlier bundle or something else, so it is left alone and the caller says so.
+    """
+    root = bundle_dir.resolve()
+    archive = root.parent / f"{root.name}.zip"
+    if archive.exists() and not force:
+        return None
+    handle, tmp_name = tempfile.mkstemp(dir=root.parent, suffix=".zip")
+    os.close(handle)
+    tmp = Path(tmp_name)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zipped:
+            for path in sorted(p for p in root.rglob("*") if p.is_file()):
+                name = path.relative_to(root.parent).as_posix()
+                info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                zipped.writestr(info, path.read_bytes())
+        tmp.chmod(0o644)
+        os.replace(tmp, archive)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return archive
+
+
 def build_and_write(
     brief: CompanyBrief,
     output_dir: str | Path,
@@ -453,6 +494,7 @@ def build_and_write(
     model: str | None = None,
     force: bool = False,
     progress: Callable[[str], None] | None = None,
+    on_config: Callable[[CompanyConfig], None] | None = None,
 ) -> Path:
     """Generate, validate, and atomically write a bundle (full or single-agent).
 
@@ -465,6 +507,8 @@ def build_and_write(
 
     ``progress`` is an optional callback invoked with a short status line at the start
     of each major stage; it defaults to silent so library callers stay quiet.
+    ``on_config`` receives the validated config once the bundle is written — the CLI reads
+    the planner's setting bindings from it (feature 031).
     """
     emit = progress or _noop_progress
     if single_agent:
@@ -478,7 +522,10 @@ def build_and_write(
     except BundleValidationError as exc:
         _dump_failed(files, output_dir, exc)
         raise
-    return write_bundle(files, output_dir, force=force)
+    dest = write_bundle(files, output_dir, force=force)
+    if on_config is not None:
+        on_config(config)
+    return dest
 
 
 def _dump_failed(

@@ -189,6 +189,7 @@ def test_generate_happy_path(tmp_path, monkeypatch) -> None:
     assert not (out / "indie-game-studio").exists(), "must not nest a slug subdir under --output"
     files = {str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file()}
     assert len(files) == 9
+    assert (tmp_path / "out.zip").is_file()
     assert (dest / "COMPANY.md").exists()
     assert (dest / "agents/ceo/SOUL.md").exists()
 
@@ -224,6 +225,69 @@ def test_generate_default_is_full_multi_agent(tmp_path, monkeypatch) -> None:
     assert (out / "tasks/ship-build/TASK.md").exists()
     # The README org chart wires the reporting edge.
     assert "ceo --> engineer" in (out / "README.md").read_text()
+
+
+def _brief_with_settings(tmp_path: Path, adapter_line: str) -> Path:
+    p = tmp_path / "brief.md"
+    p.write_text(VALID_BRIEF.replace("- CEO → claudelocal opus", f"- {adapter_line}"))
+    return p
+
+
+def test_generate_exits_nonzero_when_a_stated_setting_did_not_land(tmp_path, monkeypatch) -> None:
+    """Feature 029 C3.6 — loud: the bundle is written for inspection, and the run fails."""
+    _patch_client(monkeypatch, _dispatch_full)
+    brief = _brief_with_settings(tmp_path, "Engineering → codexlocal")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 1, result.output
+    assert (out / ".paperclip.yaml").exists()
+    assert "settings: fail:" in result.output
+    assert "'Engineering' names no agent" in result.output
+    assert "1 stated setting(s) did not land" in result.output
+
+
+def test_generate_succeeds_when_every_stated_setting_landed(tmp_path, monkeypatch) -> None:
+    _patch_client(monkeypatch, _dispatch_full)
+    brief = _brief_with_settings(tmp_path, "engineer → codexlocal")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "settings:" not in result.output
+    assert "codex_local" in (out / ".paperclip.yaml").read_text()
+
+
+def test_generate_note_line_warns_without_failing(tmp_path, monkeypatch) -> None:
+    _patch_client(monkeypatch, _dispatch_full)
+    brief = _brief_with_settings(tmp_path, "We may route some workers elsewhere later")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "settings: warn:" in result.output
+
+
+def test_generate_prints_planner_bindings_and_lands_them(tmp_path, monkeypatch) -> None:
+    """Feature 031 C4/C5 — a line no name can resolve lands through the planner's binding."""
+    bound_org = _ORG_FULL.replace(
+        "]}\n```",
+        '], "setting_bindings": [{"line_id": "10.1", "agents": ["engineer"], "reason": ""}]}\n```',
+    )
+    assert "setting_bindings" in bound_org
+
+    def dispatch(**kwargs: object) -> str:
+        if "org" in str(kwargs["system"]).lower() and "identity" not in str(kwargs["system"]):
+            return bound_org
+        return _dispatch_full(**kwargs)
+
+    _patch_client(monkeypatch, dispatch)
+    brief = _brief_with_settings(tmp_path, "Shipping the build → codexlocal")
+    out = tmp_path / "out"
+    result = runner.invoke(app, ["generate", "--input", str(brief), "--output", str(out)])
+    assert result.exit_code == 0, result.output
+    assert (
+        "binding: 10.1 'Shipping the build → codexlocal' → engineer (bound by planner)"
+        in result.output
+    )
+    assert "codex_local" in (out / ".paperclip.yaml").read_text()
 
 
 _OPERATIONS_NO_ECHO = """```json
@@ -271,6 +335,23 @@ def test_generate_prints_cost_summary(tmp_path, monkeypatch) -> None:
     assert result.exit_code == 0, result.output
     assert "cost:" in result.output
     assert "est. $" in result.output
+
+
+def test_a_failed_run_still_prints_what_it_spent(tmp_path, monkeypatch) -> None:
+    """A rejected bundle was still paid for; the operator needs that figure most then."""
+
+    def failing_ops_with_usage(**kwargs: object) -> tuple[str, tuple[int, int]]:
+        if "operations" in str(kwargs["system"]).lower():
+            return (_OPERATIONS_NO_ECHO, (5, 7))
+        return (_dispatch_full(**kwargs), (5, 7))
+
+    _patch_client(monkeypatch, failing_ops_with_usage)
+    brief = _write_brief(tmp_path)
+    result = runner.invoke(
+        app, ["generate", "--input", str(brief), "--output", str(tmp_path / "out")]
+    )
+    assert result.exit_code == 1
+    assert "cost:" in result.output
 
 
 def test_generate_invalid_brief_exits_nonzero(tmp_path, monkeypatch) -> None:

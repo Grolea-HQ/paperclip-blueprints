@@ -982,3 +982,90 @@ def test_depends_on_is_not_emitted_into_any_bundle_artifact() -> None:
     for path, content in files.items():
         assert "depends_on" not in content, f"{path} leaked the internal dependency field"
         assert "dependsOn" not in content, f"{path} leaked the internal dependency field"
+
+
+# --- stated cadence days land (feature 030, contract cadence-days) -----------
+
+from paperclip_blueprints.renderers.routines import cadence_advisories  # noqa: E402
+
+
+def _recurring(slug: str, cadence: Cadence) -> TaskDefinition:
+    return TaskDefinition(
+        slug=slug,
+        name=slug,
+        project="p",
+        assignee="a",
+        objective="o",
+        completion_criteria=["done"],
+        recurrence=cadence,
+    )
+
+
+def test_c1_several_days_reach_the_day_pattern() -> None:
+    assert day_pattern_for(Cadence.of("monthly", day_of_month=[22, 8])) == "8,22 * *"
+    q = Cadence.of("quarterly", day_of_month=[5, 20], months=["jan", "jul"])
+    assert day_pattern_for(q) == "5,20 1,7 *"
+
+
+def test_c2_stated_dates_win_for_biweekly() -> None:
+    c = Cadence.of("biweekly", day_of_month=[8, 22])
+    assert day_pattern_for(c) == "8,22 * *"
+    assert cadence_advisories([_recurring("issue-send", c)]) == []
+
+
+def test_c3_biweekly_without_dates_is_substituted_and_named() -> None:
+    c = Cadence.of("biweekly")
+    assert day_pattern_for(c) == "1,15 * *"
+    advisories = cadence_advisories([_recurring("issue-send", c)])
+    assert len(advisories) == 1
+    assert "issue-send" in advisories[0] and "1st and 15th" in advisories[0]
+
+
+def test_c3_a_stated_weekday_that_cannot_be_kept_is_named() -> None:
+    c = Cadence.of("biweekly", days_of_week=["mon"])
+    assert day_pattern_for(c) == "1,15 * *"
+    (advisory,) = cadence_advisories([_recurring("sync", c)])
+    assert "Monday" in advisory
+
+
+@pytest.mark.parametrize(
+    "cadence",
+    [
+        Cadence.of("biweekly"),
+        Cadence.of("biweekly", days_of_week=["tue", "thu"]),
+        Cadence.of("biweekly", day_of_month=[3]),
+        "biweekly",
+        "fortnightly",
+    ],
+)
+def test_c4_no_biweekly_cadence_fires_on_a_weekday_pattern(cadence: Cadence | str) -> None:
+    assert day_pattern_for(cadence).split()[2] == "*"
+
+
+def test_c5_wakes_count_the_real_firing_days() -> None:
+    assert wakes_per_active_month(Cadence.of("monthly", day_of_month=[8, 22])) == 2
+    assert wakes_per_active_month(Cadence.of("biweekly")) == 2
+    assert wakes_per_active_month(Cadence.of("biweekly", day_of_month=[1, 10, 20])) == 3
+    assert wakes_per_active_month(Cadence.of("biweekly", days_of_week=["mon", "fri"])) == 2
+
+
+def test_c6_a_day_above_28_is_advised_with_its_task() -> None:
+    (advisory,) = cadence_advisories([_recurring("close", Cadence.of("monthly", day_of_month=30))])
+    assert "close" in advisory and "30" in advisory
+
+
+def test_c6_render_sends_cadence_advisories_to_the_warn_sink() -> None:
+    task = TaskDefinition(
+        slug="issue-send",
+        name="Issue send",
+        project="launch-v1",
+        assignee="cto",
+        objective="o",
+        completion_criteria=["done"],
+        recurrence=Cadence.of("biweekly"),
+    )
+    config = CompanyConfig(**_full_config_kwargs(tasks=[task]))
+    warnings: list[str] = []
+    files = render_files(config, warn=warnings.append)
+    assert "1,15 * *" in files[".paperclip.yaml"]
+    assert sum("issue-send" in w and "1st and 15th" in w for w in warnings) == 1

@@ -174,26 +174,71 @@ class RoutineSpec:
     catch_up_policy: str = "skip_missed"
 
 
+# "Every other week" has no cron form — a schedule trigger is a cron expression, and cron cannot
+# count weeks. With no stated dates, a bi-weekly cadence fires on these two days: the same two
+# wakes a month the budget assumes, evenly spaced. Stated dates always win, and every
+# substitution is named through the warn sink (feature 030 / ADR-048). Emitting the weekly
+# pattern instead — the old behaviour — fired twice as often as stated, silently.
+BIWEEKLY_SUBSTITUTE_DAYS = (1, 15)
+
+_DAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+
+
+def _month_days(c: Cadence) -> tuple[int, ...]:
+    """The days of the month a non-weekly cadence fires on, substitution included."""
+    if c.month_days:
+        return c.month_days
+    if c.frequency == "biweekly":
+        return BIWEEKLY_SUBSTITUTE_DAYS
+    return (DEFAULT_DAY_OF_MONTH,)
+
+
 def day_pattern_for(cadence: Cadence | str) -> str:
     """The cron day fields (day-of-month, month, day-of-week) a cadence binds to.
 
     Every part the cadence states is honoured; every part it omits falls back to what the coarse
     token produced before feature 018, so a cadence stating only a frequency emits an unchanged
-    pattern. A bare string is coerced (and raises if unrecognisable) — there is no silent default.
+    pattern. A bi-weekly cadence fires on its stated dates, or on the 1st and 15th (feature 030).
+    A bare string is coerced (and raises if unrecognisable) — there is no silent default.
     """
     c = Cadence.coerce(cadence)
     if c.frequency == "daily":
         return "* * *"
-    if c.frequency in ("weekly", "biweekly"):
+    if c.frequency == "weekly":
         days = c.days_of_week or [DEFAULT_DAY_OF_WEEK]
         return f"* * {','.join(str(d) for d in days)}"
-    dom = c.day_of_month or DEFAULT_DAY_OF_MONTH
-    if c.frequency == "monthly":
+    dom = ",".join(str(d) for d in _month_days(c))
+    if c.frequency in ("monthly", "biweekly"):
         return f"{dom} * *"
     months = c.months or (
         DEFAULT_QUARTER_MONTHS if c.frequency == "quarterly" else DEFAULT_YEAR_MONTHS
     )
     return f"{dom} {','.join(str(m) for m in months)} *"
+
+
+def cadence_advisories(tasks: Sequence[TaskDefinition]) -> list[str]:
+    """Advisories for recurring tasks whose schedule differs from, or under-delivers, the cadence.
+
+    One message per bi-weekly substitution (the task, the stated cadence, the days used, and any
+    stated weekday that could not be kept), plus the cadence's own advisories (a day of the
+    month that does not occur in every month). Advisory only — routed to the ``warn`` sink.
+    """
+    out: list[str] = []
+    for t in tasks:
+        if not t.recurrence:
+            continue
+        c = Cadence.coerce(t.recurrence)
+        if c.frequency == "biweekly" and not c.month_days:
+            message = (
+                f"routine {t.slug!r} is stated as every other week, which a cron schedule cannot "
+                "express; it is scheduled on the 1st and 15th of each month instead"
+            )
+            if c.days_of_week:
+                named = ", ".join(_DAY_NAMES[d] for d in c.days_of_week)
+                message += f" (the stated {named} could not be kept)"
+            out.append(message + " — state dates in the brief to choose them, or edit the cron")
+        out += [f"routine {t.slug!r}: {w}" for w in c.warnings()]
+    return out
 
 
 def _field_values(field: str) -> set[int] | None:
@@ -276,8 +321,13 @@ def wakes_per_active_month(cadence: Cadence | str | None) -> int | None:
     if cadence is None:
         return None
     c = Cadence.coerce(cadence)
-    if c.frequency in ("weekly", "biweekly") and c.days_of_week:
+    if c.frequency == "weekly" and c.days_of_week:
         return _WAKES_PER_FREQUENCY[c.frequency] * len(c.days_of_week)
+    if c.frequency == "biweekly":
+        # It fires on its days of the month (stated, or the substitute) — count those.
+        return len(_month_days(c))
+    if c.month_days:
+        return len(c.month_days)
     return _WAKES_PER_FREQUENCY[c.frequency]
 
 

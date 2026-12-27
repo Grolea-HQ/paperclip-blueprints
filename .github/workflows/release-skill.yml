@@ -1,0 +1,39 @@
+# Builds the Claude skill and attaches it to the GitHub release for a version tag.
+# The zip is built by scripts/build_skill.py, the same script a developer runs locally.
+name: Release skill
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  skill-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install
+        run: uv sync --frozen
+      - name: Test
+        run: uv run pytest -q
+      - name: Build the skill
+        run: uv run python scripts/build_skill.py
+      - name: Check the built skill runs on its own
+        run: |
+          work="$(mktemp -d)"
+          unzip -q dist/paperclip-blueprint.zip -d "$work"
+          env -u VIRTUAL_ENV uv run --script "$work/paperclip-blueprint/scripts/bp.py" validate \
+            --brief "$work/paperclip-blueprint/references/example-brief-research-digest.md"
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/paperclip-blueprint.zip --clobber
+          else
+            gh release create "$TAG" dist/paperclip-blueprint.zip --title "$TAG" --generate-notes
+          fi

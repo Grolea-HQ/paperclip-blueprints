@@ -205,6 +205,30 @@ class CompanyBrief(BaseModel):
 
         return resolve_timezone(v)
 
+    @field_validator("adapter_preferences")
+    @classmethod
+    def _valid_adapter_lines(cls, v: list[str] | None) -> list[str] | None:
+        """Reject section 10 settings the bundle cannot carry (feature 029 / ADR-047).
+
+        A line with an arrow is a setting; one naming hermes / opencode / Manifest, stating
+        nothing recognisable, or contradicting itself is rejected here — before generation —
+        because after generation the only remedy is a paid re-run. Arrow-less lines are notes and
+        always pass. No agent knowledge here; matching is a render concern.
+        """
+        if not v:
+            return v
+        from ..renderers.adapter import parse_adapter_line
+
+        errors: list[str] = []
+        for line in v:
+            try:
+                parse_adapter_line(line)
+            except ValueError as exc:
+                errors.append(str(exc))
+        if errors:
+            raise ValueError("; ".join(errors))
+        return v
+
     @field_validator("run_policy_preferences")
     @classmethod
     def _valid_run_policy_lines(cls, v: list[str] | None) -> list[str] | None:
@@ -357,15 +381,32 @@ def _split_sections(text: str) -> dict[int, str]:
     return {entry.ordinal: entry.body for entry in scan_sections(text)}
 
 
+# The template closes every section with a horizontal rule, which lands at the end of the
+# section's last block. Without setting it aside, an untouched `[placeholder]` there does not
+# end in a bracket and is read as an answer.
+_TRAILING_RULE = re.compile(r"\n\s*-{3,}\s*\Z")
+
+
 def _is_placeholder(value: str) -> bool:
     s = value.strip()
     return not s or (s.startswith("[") and s.endswith("]"))
 
 
+def _label(line: str) -> str:
+    """The field label of a ``**label:** value`` line, casefolded; empty when it has none.
+
+    Fields are matched on the label only. A field name in the text *after* the label is
+    content: the template's own guidance mentions fields by name, and so do answers.
+    """
+    label, sep, _ = line.partition(":**")
+    return label.lower() if sep and "**" in label else ""
+
+
 def _inline_value(body: str, *keywords: str) -> str | None:
     """Return the value after ``...:**`` on a line matching any keyword."""
     for line in body.splitlines():
-        if "**" in line and ":**" in line and any(k.lower() in line.lower() for k in keywords):
+        label = _label(line)
+        if any(k.lower() in label for k in keywords):
             value = line.rsplit(":**", 1)[1].strip()
             return None if _is_placeholder(value) else value
     return None
@@ -375,11 +416,11 @@ def _anchored_block(body: str, anchor: str) -> str | None:
     """Return the text after a ``**anchor:**`` line, up to the section end."""
     lines = body.splitlines()
     for idx, line in enumerate(lines):
-        if anchor.lower() in line.lower() and ":**" in line:
+        if anchor.lower() in _label(line):
             tail = line.rsplit(":**", 1)[1].strip()
             rest = "\n".join(lines[idx + 1 :]).strip()
             block = (tail + "\n" + rest).strip() if tail else rest
-            return None if _is_placeholder(block) else block
+            return None if _is_placeholder(_TRAILING_RULE.sub("", block)) else block
     return None
 
 

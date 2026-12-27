@@ -2,7 +2,9 @@
 
 This guide covers getting the paperclip-blueprints project running on a fresh machine and the daily workflow once it's set up.
 
-> 📖 For a narrative walkthrough, see [How to use Paperclip Blueprints](https://www.grolea.com/insights/how-to-use-paperclip-blueprints).
+**Most people should use the Claude skill,** which needs no API key: follow the [README quickstart](README.md#quickstart-the-claude-skill). The rest of this guide covers the CLI and working on the code.
+
+> 📖 For a narrative walkthrough of the CLI, see [How to use Paperclip Blueprints](https://www.grolea.com/insights/how-to-use-paperclip-blueprints).
 
 ---
 
@@ -12,7 +14,7 @@ This guide covers getting the paperclip-blueprints project running on a fresh ma
 
 - Python 3.11 or newer (`python3 --version`)
 - [uv](https://docs.astral.sh/uv/) (`curl -LsSf https://astral.sh/uv/install.sh | sh`)
-- An Anthropic API key with access to Claude Opus 4.8 and Sonnet 4.6
+- For the CLI only: an Anthropic API key with access to the models named in `src/paperclip_blueprints/config.py` (`CONTENT_MODEL`, `STRUCTURAL_MODEL`)
 
 ### Clone and bootstrap
 
@@ -23,7 +25,7 @@ cd paperclip-blueprints
 # Set up Python environment
 uv sync
 
-# Configure your API key
+# Configure your API key (CLI only)
 echo "ANTHROPIC_API_KEY=sk-ant-..." > .env
 
 # Install pre-commit hooks
@@ -34,7 +36,7 @@ pre-commit install
 
 ```bash
 # Lint and type check pass
-uv run ruff check src tests
+uv run ruff check
 uv run pyright src tests
 
 # Smoke tests pass
@@ -47,7 +49,17 @@ If any of those fail on a clean install, that's a setup bug — open an issue or
 
 ## Daily workflow
 
-### Generating a company bundle
+### Rebuilding the skill
+
+The installed skill is a build output. After changing anything under `skill/` or `src/paperclip_blueprints/`, rebuild it:
+
+```bash
+uv run python scripts/build_skill.py   # -> dist/paperclip-blueprint/ and dist/paperclip-blueprint.zip
+```
+
+An install that links to `dist/paperclip-blueprint` picks up the new build. Never edit files under `dist/`.
+
+### Generating a company bundle with the CLI
 
 ```bash
 # 1. Copy the input template
@@ -74,7 +86,7 @@ diff -r ~/Downloads/<downloaded-company>/ \
         examples/generated-companies/my-company/ | head -50
 ```
 
-For v0.1a single-agent runs, add `--single-agent`:
+For a one-agent company, add `--single-agent`:
 
 ```bash
 uv run blueprints generate --input my-brief.md --output my-test/ --single-agent
@@ -127,7 +139,7 @@ Verify Python 3.11+. uv resolves against the version in `pyproject.toml`; older 
 
 ### Anthropic API calls fail with 401
 
-Check `ANTHROPIC_API_KEY` is set in `.env` and that the key has access to both `claude-opus-5` and `claude-sonnet-5` models. Most Anthropic keys do; if yours doesn't, check the Console.
+Check `ANTHROPIC_API_KEY` is set in `.env` and that the key has access to both models named in `config.py` (`CONTENT_MODEL`, `STRUCTURAL_MODEL`). Most Anthropic keys do; if yours doesn't, check the Console.
 
 ### Generated bundle fails Paperclip import
 
@@ -142,11 +154,16 @@ already passed the in-stack validators. There is no separate re-validation subco
   may have changed — check the Paperclip docs and update
   `src/paperclip_blueprints/validators/`.
 
+### Paperclip says "data descriptors are not supported"
+
+The zip was made with Finder's Compress. Upload the `<bundle-dir>.zip` that `generate` wrote, or
+remake it with `zip -r my-company.zip <bundle-dir>`.
+
 ### Re-importing duplicates agents/projects
 
 Import each bundle into a **new** company rather than over an existing one —
-`npx companies.sh add <bundle> --target new --include company,agents,projects,tasks,skills`
-makes that explicit. Importing a bundle over an existing
+upload the generated `<bundle-dir>.zip` on Paperclip's import page, or run
+`paperclipai company import <bundle-dir> --target new` (add `--dry-run` to preview it). Importing a bundle over an existing
 company uses Paperclip's default collision strategy, which silently duplicates
 entities (`-2`-suffixed agents and projects) rather than updating them. On the
 generation side, `blueprints generate` refuses a non-empty `--output` directory
@@ -162,6 +179,7 @@ two generations).
 | Operator's input briefs | Outside the repo (your home dir, your other project) |
 | Generated bundles | `examples/generated-companies/<slug>/` (gitignored by default) |
 | Reference companies | Not bundled — download from [paperclip.community/companies](https://paperclip.community/companies) (removed per ADR-011) |
+| The Claude skill | `skill/paperclip-blueprint/` (source), `dist/` (build output, gitignored) |
 | Prompts | `src/paperclip_blueprints/prompts/*.md` |
 | Templates | `src/paperclip_blueprints/templates/*.j2` |
 | Patterns | `src/paperclip_blueprints/patterns/*.py` |

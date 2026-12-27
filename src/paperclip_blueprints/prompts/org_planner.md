@@ -80,7 +80,7 @@ Design a complete org for THIS company:
   in that project.
 - **Record every schedule detail the brief states. Do NOT normalize it away.** `recurrence` is an
   object, not a word:
-  `{"frequency": "daily|weekly|monthly|quarterly|yearly", "days_of_week": [...], "day_of_month": N, "months": [...]}`.
+  `{"frequency": "daily|weekly|biweekly|monthly|quarterly|yearly", "days_of_week": [...], "day_of_month": N or [N, ...], "months": [...]}`.
   Only `frequency` is required; state each other part **whenever the brief states it**, and omit
   it otherwise.
   - The brief says *"weekly, on Tuesdays"* → `{"frequency": "weekly", "days_of_week": ["tue"]}`.
@@ -88,13 +88,19 @@ Design a complete org for THIS company:
     discards the Tuesday and the routine will run on Monday.
   - *"Mon/Wed/Fri"* → `{"frequency": "weekly", "days_of_week": ["mon","wed","fri"]}`.
   - *"monthly, on the 5th"* → `{"frequency": "monthly", "day_of_month": 5}`.
+  - *"twice a month, on the 8th and the 22nd"* → `{"frequency": "monthly", "day_of_month": [8, 22]}`.
+  - *"bi-weekly, going out on the 8th and the 22nd"* →
+    `{"frequency": "biweekly", "day_of_month": [8, 22]}`. Stated dates are kept as dates.
+  - *"every other week"* / *"fortnightly"* with no dates → `{"frequency": "biweekly"}`. Never round
+    it to weekly: weekly fires twice as often as the brief says. A weekday stated with it
+    (*"every other Monday"*) still goes in `days_of_week`.
   - *"quarterly, on the 8th of January, April, July and October"* →
     `{"frequency": "quarterly", "day_of_month": 8, "months": ["jan","apr","jul","oct"]}`.
   - No stated day → state the frequency alone.
 
   There is no later opportunity to recover a day you leave out — nothing downstream reads the
-  brief. `days_of_week` applies only to weekly cadences; `day_of_month` and `months` only to
-  monthly/quarterly/yearly ones.
+  brief. `days_of_week` applies only to weekly and biweekly cadences; `day_of_month` to
+  monthly/quarterly/yearly/biweekly ones; `months` only to quarterly/yearly ones.
 - **Record which tasks consume which.** When you create a recurring task that works from another
   task's output, list that task's slug in `depends_on` (e.g. an assembly task that consumes a
   refresh task's register). Leave it `[]` otherwise. You are the only step that knows this
@@ -118,6 +124,24 @@ actually needs. Do not copy it verbatim.
 {{ seed }}
 {% endif %}
 
+{% if setting_lines %}
+## Bind the operator's per-agent settings
+
+The brief states settings for agents in the operator's own words, written before your role names
+existed. For each line below, record which agents in YOUR plan it means, in `setting_bindings`:
+
+{% for sl in setting_lines %}- `{{ sl.id }}`: {{ sl.line }}
+{% endfor %}
+- The text before `→` (or before `:` for section 12 lines) names the agents. Map it to the roles
+  you created that do that work: "Writing and editing" means the agents who write and edit.
+- **Bind, never create or rename.** The org comes from the rest of this brief. A setting line is
+  never a reason to add an agent or change a title.
+- A line that names a role exactly (its slug, title, or "CEO" for the top agent) MUST include that
+  agent.
+- Use only slugs from your `agents`. If no agent in this org does the work a line names, bind it to
+  `[]` and say why in `reason`.
+- One entry per id: `{"line_id": "10.1", "agents": ["slug", ...], "reason": ""}`.
+{% endif %}
 ## Output format
 
 Return ONE fenced ```json block and nothing else, matching this shape exactly:
@@ -132,7 +156,10 @@ Return ONE fenced ```json block and nothing else, matching this shape exactly:
   ],
   "tasks": [
     {"slug": "task-slug", "name": "Readable Task Name", "project": "project-slug", "assignee": "an-agent-slug", "recurrence": null, "depends_on": []}
-  ]
+  ]{% if setting_lines %},
+  "setting_bindings": [
+    {"line_id": "10.1", "agents": ["an-agent-slug"], "reason": ""}
+  ]{% endif %}
 }
 ```
 {% if single_agent %}

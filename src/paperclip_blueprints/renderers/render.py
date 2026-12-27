@@ -22,7 +22,8 @@ from ..models.output import CompanyConfig
 from ..models.project import ProjectDefinition
 from ..models.skill import SkillDefinition
 from ..models.task import TaskDefinition
-from .adapter import assign_adapters, parse_model_preferences
+from .adapter import assign_adapters, cost_class, resolve_adapter_preferences
+from .bindings import binding_reasons, bound_agents
 from .budget import allocate_budgets
 from .canon import (
     canon_coverage,
@@ -32,9 +33,15 @@ from .canon import (
     extraction_warnings,
 )
 from .frontmatter import dump_frontmatter
+from .platform_claims import (
+    heartbeat_import_advisories,
+    prose_claim_advisories,
+    unpriced_budget_advisories,
+)
 from .routines import (
     DEFAULT_TIMEZONE,
     RoutineSpec,
+    cadence_advisories,
     derive_routines,
     schedules_can_intersect,
     wakes_per_active_month,
@@ -388,10 +395,10 @@ def render_files(
     """
     manager_slugs = {a.reports_to for a in config.agents if a.reports_to is not None}
 
-    # Per-agent budgets (ADR-012): derive a budgetMonthlyCents from the company
-    # cap, scaled by governance and weighted by the same role buckets TOOLS.md
-    # uses. Empty when no cap is stated. ``role_by_slug`` is built in agent order
-    # so the allocation is deterministic.
+    # Per-agent budgets (ADR-012, ADR-050): derive a budgetMonthlyCents from the company cap,
+    # scaled by governance and weighted by the cost of each agent's model and its cadence. The
+    # allocation itself runs below, once the adapters are known. Empty when no cap is stated.
+    # Agent order is kept throughout, so the allocation is deterministic.
     # Cadence weighting (ADR-012 amendment): an agent's cap is also weighted by how often its
     # recurring tasks wake it. An agent driven by several routines is funded for its BUSIEST
     # one — the cap has to cover the heaviest month, not an average of them. An agent with no
@@ -405,8 +412,26 @@ def render_files(
         wakes_by_slug[task.assignee] = wakes if current is None else max(current, wakes)
 
     role_by_slug = {a.slug: _role_bucket(a, a.slug in manager_slugs) for a in config.agents}
+    # Per-agent portable model preference (ADR-017): (adapter type, model id) derived
+    # from the same role buckets, emitted under each agent's `adapter`. Never `env`.
+    # Section 10 settings (feature 029 / ADR-047) apply over the role default for the agents they
+    # name — a tier sets the model, `codexlocal` the codex worker. Every line not wholly carried is
+    # reported with its reason; nothing is skipped silently.
+    # Lines the planner bound (feature 031) reach the agents it named; the rest resolve by name.
+    bound = bound_agents(config.brief, config.setting_bindings)
+    reasons = binding_reasons(config.brief, config.setting_bindings)
+    stated_adapters, adapter_issues = resolve_adapter_preferences(
+        config.brief.adapter_preferences, config.agents, bound, reasons
+    )
+    adapters = assign_adapters(role_by_slug, stated_adapters)
+    if warn is not None:
+        for issue in adapter_issues:
+            warn(f"adapter preference {issue.message}")
+
+    # Budgets follow the model each agent actually ships on (ADR-050) — computed AFTER the
+    # adapters, so a stated or planner-bound tier moves the cap with it.
     allocation = allocate_budgets(
-        role_by_slug,
+        {slug: cost_class(choice) for slug, choice in adapters.items()},
         config.brief.governance_position,
         config.brief.capital_monthly_eur,
         wakes_by_slug,
@@ -415,32 +440,17 @@ def render_files(
         warn(allocation.warning)
     capital_set = config.brief.capital_monthly_eur is not None
 
-    # Per-agent portable model preference (ADR-017): (adapter type, model id) derived
-    # from the same role buckets, emitted under each agent's `adapter`. Never `env`.
-    # Explicit per-role model preferences from the brief (section 10 adapter_preferences)
-    # override the coarse role default's MODEL for the named roles; unspecified roles keep
-    # the default. Adapter type is unchanged (env-free, import-safe).
-    model_overrides, unmatched_prefs = parse_model_preferences(
-        config.brief.adapter_preferences, config.agents
-    )
-    adapters = assign_adapters(role_by_slug, model_overrides)
-    if warn is not None:
-        for line in unmatched_prefs:
-            warn(
-                f"adapter preference {line!r} names a model tier but matched no agent role — "
-                "that role keeps its default model"
-            )
-
     # Per-agent run-policy overrides from the brief (feature 014 / ADR-034): a pure carrier
     # layering brief-stated caps / heartbeat toggle over the ADR-027 role base. Empty ⇒ the
-    # role base alone (byte-identical to today). Values are brief-validated; a reference that
-    # matches no agent is advisory only.
-    run_overrides, run_unmatched = parse_run_policy_preferences(
-        config.brief.run_policy_preferences, config.agents
+    # role base alone (byte-identical to today). Values are brief-validated; references resolve
+    # exactly as section 10's do (ADR-047), and every one that names no agent, or several, is
+    # reported.
+    run_overrides, run_issues = parse_run_policy_preferences(
+        config.brief.run_policy_preferences, config.agents, bound, reasons
     )
     if warn is not None:
-        for line in run_unmatched:
-            warn(f"run-policy override {line!r} names no agent — no run policy is set for it")
+        for issue in run_issues:
+            warn(f"run-policy override {issue.message}")
 
     # Per-agent run-policy caps (ADR-027) + brief overrides (ADR-034). Peers under one manager
     # that end up with different turn caps are reported for the operator to judge — never
@@ -460,6 +470,10 @@ def render_files(
     # so the two cannot drift apart. The brief already canonicalised it; nothing re-validates.
     routines = derive_routines(config.tasks, config.brief.routine_timezone or DEFAULT_TIMEZONE)
     if warn is not None:
+        # Feature 030: a schedule that differs from its stated cadence (the bi-weekly 1st/15th
+        # substitution) or cannot fire every month is named, never silent.
+        for message in cadence_advisories(config.tasks):
+            warn(message)
         for message in _routine_cadence_smells(routines):
             warn(message)
         # Feature 015 US2: a differently-keyed check — same trigger, any owner. The spread in
@@ -593,6 +607,17 @@ def render_files(
         for message in extraction_warnings(brief.free_text, terms):
             warn(message)
         for message in canon_warnings(canon_coverage(terms, files)):
+            warn(message)
+
+    # Platform behaviour the bundle cannot control (ADR-052). ADVISORY ONLY, for the reason
+    # canon coverage is: each finding describes a running instance, which no bundle check
+    # observes, so none of them may block a write.
+    if warn is not None:
+        for message in unpriced_budget_advisories(adapters, allocation.cents):
+            warn(message)
+        for message in heartbeat_import_advisories(run_policies):
+            warn(message)
+        for message in prose_claim_advisories(files):
             warn(message)
 
     return files
