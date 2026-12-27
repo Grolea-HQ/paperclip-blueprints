@@ -18,7 +18,9 @@ jobs:
       - name: Install
         run: uv sync --frozen
       - name: Test
-        run: uv run pytest -q
+        # The suite reads the zone database, and the runner's omits the legacy names (EET,
+        # US/Eastern). The tzdata package is the database the built skill itself declares.
+        run: uv run --with tzdata pytest -q
       - name: Build the skill
         run: uv run python scripts/build_skill.py
       - name: Check the built skill runs on its own
