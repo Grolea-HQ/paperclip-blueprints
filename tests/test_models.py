@@ -1,5 +1,6 @@
 """Tests for the input models — CompanyBrief parsing and validation (T005)."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -1038,3 +1039,71 @@ def test_every_day_above_28_in_a_list_is_reported() -> None:
 def test_months_still_do_not_qualify_biweekly() -> None:
     with pytest.raises(ValidationError):
         Cadence.of("biweekly", months=["jan"])
+
+
+def test_untouched_template_fields_are_reported_not_read_as_answers() -> None:
+    # Section 4 ends in a placeholder followed by the section's `---` rule. The rule used to
+    # hide the closing bracket, so the placeholder text became the identity paragraph.
+    template = Path(__file__).parents[1] / "examples" / "input-template.md"
+    with pytest.raises(BriefValidationError) as exc:
+        parse_brief(template.read_text(encoding="utf-8"))
+    reported = "\n".join(exc.value.messages)
+    assert "we_are:" in reported
+
+
+def test_placeholder_canon_before_a_section_rule_is_absent() -> None:
+    example = Path(__file__).parents[1] / "examples" / "example-brief-research-digest.md"
+    text = example.read_text(encoding="utf-8")
+    head, _, tail = text.partition("**Other context:**")
+    after = tail[tail.index("\n---") :]
+    brief = parse_brief(f"{head}**Other context:**\n\n[Free text - leave blank]\n{after}")
+    assert brief.free_text is None
+
+
+def test_guidance_text_left_in_the_template_is_not_read_as_an_answer() -> None:
+    # Section 2's guidance reads "**The goal-as-outcome rule:** the north star must ...". The
+    # field name there is in the sentence, not the label, but it used to anchor the field, so
+    # the guidance and its examples became the start of the north star.
+    examples = Path(__file__).parents[1] / "examples"
+    clean = parse_brief((examples / "example-brief-research-digest.md").read_text("utf-8"))
+    template = (examples / "input-template.md").read_text("utf-8")
+    answers = {
+        "[Replace with one measurable, time-bound, persistent-outcome statement.]": (
+            clean.north_star.removesuffix("---").strip()
+        ),
+        "[Write 2-5 sentences. Start with the noun phrase. Make the load-bearing operational "
+        "distinctions explicit.]": clean.we_are.removesuffix("---").strip(),
+        "[tight | balanced | loose]": clean.governance_position,
+        "[pattern slug, or custom]": "custom",
+        "[Goal 1]": clean.goals[0],
+        "[Goal 2]": clean.goals[1],
+        "[Constraint 1]": clean.constraints[0],
+        "[Constraint 2]": clean.constraints[1],
+    }
+    for placeholder, answer in answers.items():
+        assert template.count(placeholder) == 1, placeholder
+        template = template.replace(placeholder, answer)
+    lines = {"**Name:**": clean.name, "**Slug:**": clean.slug}
+    lines["**One-sentence description:**"] = clean.description
+    template = "\n".join(
+        next((f"{k} {v}" for k, v in lines.items() if line.startswith(k)), line)
+        for line in template.splitlines()
+    )
+
+    brief = parse_brief(template)
+
+    assert brief.north_star == clean.north_star
+    assert brief.we_are == clean.we_are
+    assert brief.goals == clean.goals[:2]
+    assert brief.constraints == clean.constraints[:2]
+    assert brief.free_text is None
+
+
+def test_a_field_name_inside_another_fields_value_does_not_match() -> None:
+    text = (Path(__file__).parents[1] / "examples" / "example-brief-research-digest.md").read_text(
+        "utf-8"
+    )
+    renamed = text.replace("**Name:** Research Digest", "**Name:** Slug Digest")
+    assert renamed != text
+    brief = parse_brief(renamed)
+    assert (brief.name, brief.slug) == ("Slug Digest", "research-digest")

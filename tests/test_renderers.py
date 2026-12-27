@@ -18,9 +18,9 @@ def test_frontmatter_is_fenced() -> None:
     assert out.rstrip().endswith("---")
 
 
-def test_special_char_scalar_is_single_quoted() -> None:
+def test_special_char_scalar_is_double_quoted() -> None:
     out = dump_frontmatter({"schema": "agentcompanies/v1", "slug": "ceo", "name": "CEO / Editor"})
-    assert "name: 'CEO / Editor'" in out
+    assert 'name: "CEO / Editor"' in out
     # plain slug stays bare
     assert "slug: ceo\n" in out
 
@@ -30,7 +30,7 @@ def test_inline_sequence_for_flow_keys() -> None:
         {"slug": "ceo", "skills": ["voice-capture", "editorial-calendar"]},
         flow_seq_keys={"skills"},
     )
-    assert "skills: [voice-capture, editorial-calendar]" in out
+    assert 'skills: ["voice-capture", "editorial-calendar"]' in out
 
 
 def test_none_renders_as_null() -> None:
@@ -48,7 +48,7 @@ def test_block_list_items_quoted_when_needed() -> None:
         {"goals": ["10,000 subscribers within 90 days", "conversion above 2.5%"]}
     )
     assert "goals:" in out
-    assert "- '10,000 subscribers within 90 days'" in out
+    assert '- "10,000 subscribers within 90 days"' in out
 
 
 def test_key_order_preserved() -> None:

@@ -12,18 +12,32 @@ The posture behind this file — how a revision is detected, what is claimed, wh
 
 ## Verified
 
-**2026-08-18, against Paperclip schemaVersion 7.**
+**2026-12-27, against Paperclip v2026.1214.0.**
 
-An example generated bundle of 13 agents imported **successfully, with a warning**.
+Two generated bundles were imported as new companies, with agents and routines paused, and each
+imported company was compared with its bundle field by field: one of 5 agents, 3 projects, 5 tasks
+and 2 routines, and one of 2 agents. Compared: company description; each agent's name, title,
+reporting line, model, budget, instruction files and skill list; each project's name, description
+and lead; each task's title, assignee and status; each routine's assignee, schedule and timezone.
+**Nothing differed**, and nothing ran.
 
-The warning: bundles produced by this tool declare no schema revision, so the importer reads them as
-revision 5 and reports that they predate nine task-data capabilities — label, blocker, document,
-work product, monitor, attachment, embedded image, task timestamp, and parent link transfer.
+The importer gave two kinds of warning:
 
-**Nothing is lost.** Those capabilities import only if the bundle carries the corresponding data,
-and generated bundles carry none of it. The warning describes data that is not there rather than
-data that failed to arrive. This tool therefore emits no schema-revision key; see ADR-042 for why
-that is a decision rather than an omission.
+- Bundles declare no schema revision, so the importer reads them as revision 5 and reports that
+  they predate nine task-data capabilities (label, blocker, document, work product, monitor,
+  attachment, embedded image, task timestamp, parent link transfer). Nothing is lost: generated
+  bundles carry none of that data. This tool emits no schema-revision key; see ADR-042.
+- One warning per built-in skill an agent lists, saying the skill is not in the package. Those
+  skills are in the instance's own catalog and were attached.
+
+**Not applied by import:** the per-agent `runPolicy` block. The importer does not read it.
+
+### Bundles generated before ADR-053
+
+They import without error but arrive with quote marks around multi-word names, with no skills
+attached to agents, and with no project leads. The 2026-08-18 check recorded here earlier did not
+compare the imported company with the bundle, so it did not show this. Regenerate such a bundle
+before importing it.
 
 ## How far this reaches
 
@@ -39,20 +53,13 @@ revision this project has noticed was noticed by importing.
 hand in the package metadata, there are no release tags, and it moves only when someone remembers to
 move it. So the stamp in a bundle's `README.md` identifies a range of builds, not a build.
 
-The claim covers bundles generated at **v0.1.0a1 or later**. Earlier stamps are pre-release and
-unqualified — a bundle stamped with an earlier version may predate this verification by any amount.
+The claim covers bundles generated **after ADR-053**. The version stamp did not move with that
+change, so it cannot tell such a bundle from an earlier one. The files can: a covered bundle's
+`AGENTS.md` lists its skills as quoted items, `skills: ["a", "b"]`.
 
 If you need to know precisely what a bundle was generated against, regenerate it. For a pre-release
 tool that costs a few dollars of model spend, which is a better answer than a stamp implying a
 precision it does not have.
-
-**Why the claim covers a later version than it was tested on.** The import above was performed on
-bundles generated at v0.1.0a0, one version below the range the claim covers. The evidence transfers
-because the intervening change touched only this bundle's `README.md`, the render call that fills
-it, a named constant, and documentation — and the importer does not read any of them. Everything the
-importer *does* read is byte-identical across the bump, which the test suite asserts file by file
-against a snapshot captured before the change. So the verified artifact and the claimed artifact
-differ only in a file that plays no part in import.
 
 ## What would change this file
 

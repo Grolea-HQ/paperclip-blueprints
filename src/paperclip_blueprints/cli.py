@@ -28,7 +28,7 @@ from .models.input import (
 from .models.org_plan import SettingBinding
 from .models.output import CompanyConfig
 from .renderers.bindings import describe_bindings
-from .renderers.bundle import BundleError, build_and_write
+from .renderers.bundle import BundleError, build_and_write, write_import_zip
 from .renderers.render import render_company_md
 from .serialisation import canon_document, dumps, inspect_document, validate_document
 from .validators import BundleValidationError
@@ -146,6 +146,10 @@ def generate(
         raise typer.Exit(1) from exc
 
     typer.echo(f"✓ Bundle written to {dest}")
+    if (archive := write_import_zip(dest, force=force)) is not None:
+        typer.echo(f"✓ Import zip written to {archive}")
+    else:
+        typer.echo(f"warning: {dest}.zip already exists and was left unchanged", err=True)
     _print_cost_summary(client, verbose=verbose)
     bindings = configs[0].setting_bindings if configs else []
     if configs:

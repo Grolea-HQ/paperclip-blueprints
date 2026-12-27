@@ -189,6 +189,7 @@ def test_generate_happy_path(tmp_path, monkeypatch) -> None:
     assert not (out / "indie-game-studio").exists(), "must not nest a slug subdir under --output"
     files = {str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file()}
     assert len(files) == 9
+    assert (tmp_path / "out.zip").is_file()
     assert (dest / "COMPANY.md").exists()
     assert (dest / "agents/ceo/SOUL.md").exists()
 

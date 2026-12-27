@@ -33,6 +33,11 @@ from .canon import (
     extraction_warnings,
 )
 from .frontmatter import dump_frontmatter
+from .platform_claims import (
+    heartbeat_import_advisories,
+    prose_claim_advisories,
+    unpriced_budget_advisories,
+)
 from .routines import (
     DEFAULT_TIMEZONE,
     RoutineSpec,
@@ -602,6 +607,17 @@ def render_files(
         for message in extraction_warnings(brief.free_text, terms):
             warn(message)
         for message in canon_warnings(canon_coverage(terms, files)):
+            warn(message)
+
+    # Platform behaviour the bundle cannot control (ADR-052). ADVISORY ONLY, for the reason
+    # canon coverage is: each finding describes a running instance, which no bundle check
+    # observes, so none of them may block a write.
+    if warn is not None:
+        for message in unpriced_budget_advisories(adapters, allocation.cents):
+            warn(message)
+        for message in heartbeat_import_advisories(run_policies):
+            warn(message)
+        for message in prose_claim_advisories(files):
             warn(message)
 
     return files

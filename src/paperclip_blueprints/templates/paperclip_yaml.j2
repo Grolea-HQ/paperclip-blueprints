@@ -2,8 +2,8 @@ schema: paperclip/v1
 company:
   requireBoardApprovalForNewAgents: true
 sidebar:
-  agents: [{{ agents | map(attribute='slug') | join(', ') }}]
-  projects: [{{ projects | map(attribute='slug') | join(', ') }}]
+  agents: {{ agents | map(attribute='slug') | list | tojson }}
+  projects: {{ projects | map(attribute='slug') | list | tojson }}
 agents:
 {% for a in agents %}
   {{ a.slug }}:
@@ -34,6 +34,7 @@ agents:
 projects:
 {% for p in projects %}
   {{ p.slug }}:
+    leadAgentSlug: {{ p.owner }}
 {% endfor %}
 {% else %}
 projects: {}

@@ -97,7 +97,7 @@ def test_exact_file_set() -> None:
 def test_paperclip_yaml_schema_and_sidebar() -> None:
     out = render_files(_config())[".paperclip.yaml"]
     assert "schema: paperclip/v1" in out
-    assert "agents: [ceo]" in out
+    assert 'agents: ["ceo"]' in out
     assert "projects: []" in out
 
 
@@ -162,7 +162,7 @@ def test_agents_md_frontmatter_and_sections() -> None:
     out = render_files(_config())["agents/ceo/AGENTS.md"]
     assert "schema: agentcompanies/v1" in out
     assert "reportsTo: null" in out
-    assert "skills: [release-checklist]" in out
+    assert 'skills: ["release-checklist"]' in out
     for heading in (
         "## Mandate",
         "## Triggers",
@@ -300,8 +300,8 @@ def test_full_readme_multi_node_mermaid_with_edges() -> None:
 
 def test_full_paperclip_yaml_maps() -> None:
     out = _full_files()[".paperclip.yaml"]
-    assert "agents: [ceo, cto]" in out
-    assert "projects: [launch-v1]" in out
+    assert 'agents: ["ceo", "cto"]' in out
+    assert 'projects: ["launch-v1"]' in out
     assert "launch-v1:" in out  # bare project key in the projects map
 
 

@@ -1,7 +1,8 @@
 # Contributing to paperclip-blueprints
 
-Thanks for your interest in contributing. This is a CLI tool that turns a
-structured Markdown brief into a deployable Paperclip company bundle. It's a
+Thanks for your interest in contributing. This project turns a
+structured Markdown brief into a deployable Paperclip company bundle, through a
+Claude skill or a CLI that share one pipeline. It's a
 small project with a focused scope — please read the project README and ADRs
 (`docs/adr/`) for the project's design decisions before proposing larger changes.
 
@@ -11,8 +12,9 @@ Prerequisites:
 
 - Python 3.11 or newer
 - [uv](https://docs.astral.sh/uv/) for dependency and environment management
-- An Anthropic API key with access to Claude Opus 4.8 and Claude Sonnet 4.6
-  (only needed to run live generation or the integration tests — the unit
+- An Anthropic API key with access to the models named in
+  `src/paperclip_blueprints/config.py` (only needed to run the CLI's live
+  generation or the integration tests — the skill needs none, and the unit
   suite mocks all API calls)
 
 Set up:
@@ -56,8 +58,8 @@ reason to exercise the live path.
 All of these must pass before a change is considered done:
 
 ```bash
-uv run ruff check src tests     # lint
-uv run ruff format src tests    # format (run this, not just check)
+uv run ruff check               # lint
+uv run ruff format              # format (run this, not just check)
 uv run pyright src tests        # type check
 ```
 
@@ -72,7 +74,7 @@ are expected on all public functions, and pyright should be clean.
   exercise the new path. Tests mirror the source layout
   (`src/paperclip_blueprints/cli.py` → `tests/test_cli.py`).
 - **Pass all gates.** `ruff check`, `ruff format`, `pyright`, and `pytest` must
-  all be green. CI runs the same checks.
+  all be green. Run them locally: no workflow checks pull requests yet.
 - **One logical change per PR.** Keep PRs reviewable; split unrelated changes.
 - **Document structural decisions.** If your change makes an architectural
   decision (new module, dependency, format change), add an Architecture
@@ -80,6 +82,14 @@ are expected on all public functions, and pyright should be clean.
   dependency to `pyproject.toml` requires an ADR.
 
 ## Working conventions
+
+### A pipeline change reaches the skill too
+
+The skill runs this repo's generators, renderers and validators, but its driver
+(`skill/paperclip-blueprint/scripts/bp.py`) restates how `renderers/bundle.py` wires the
+generators together. A new generator argument must be added in both; the prompt-parity test in
+`tests/test_skill_bp.py` fails when they disagree. Rebuild with
+`uv run python scripts/build_skill.py`, and never edit the output under `dist/`.
 
 ### A brief-schema change carries its template update
 
