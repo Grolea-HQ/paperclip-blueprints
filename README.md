@@ -16,7 +16,7 @@ There are two ways to run it. Both use the same prompts, checks, renderer and va
 | Brief | Yours, or Claude drafts it with you | You write it |
 | Best for | Most uses | Unattended runs |
 
-> 📖 **Background:** [How to use Paperclip Blueprints](https://www.grolea.com/insights/how-to-use-paperclip-blueprints), a walkthrough of writing a brief and generating a bundle.
+> 📖 **Background:** [How to use Paperclip Blueprints](https://grolea.com/insights/how-to-use-paperclip-blueprints), a walkthrough of writing a brief and generating a bundle.
 
 ## Quickstart: the Claude skill
 
