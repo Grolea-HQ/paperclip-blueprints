@@ -722,6 +722,7 @@ _DRIVER_CODES = frozenset(
         "S15",
         "S16",
         "S17",
+        "S18",
         "I9",
         "I10",
         "I11",

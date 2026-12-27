@@ -127,7 +127,8 @@ def check_schema_shape(config: CompanyConfig, files: dict[str, str]) -> list[str
     v += _check_adapter_fields(files.get(".paperclip.yaml", ""))
 
     # S16 (feature 014 / ADR-034): any per-agent runPolicy.heartbeatEnabled is a boolean —
-    # a non-boolean would be rejected at import; catch it in-process before write.
+    # a non-boolean would be rejected at import; catch it in-process before write. S18
+    # (ADR-054): the concurrent-run limit is carried where the importer reads it.
     v += _check_run_policy_fields(files.get(".paperclip.yaml", ""))
 
     # S14 (ADR-022): the hiring board-gate ships as a structured, importable company setting.
@@ -292,7 +293,10 @@ def _check_adapter_fields(yaml_text: str) -> list[str]:
 
 
 def _check_run_policy_fields(yaml_text: str) -> list[str]:
-    """S16 (ADR-034): every emitted ``runPolicy.heartbeatEnabled`` is a boolean.
+    """S16 (ADR-034) and S18 (ADR-054): the emitted run policy is importable.
+
+    S16: every emitted ``runPolicy.heartbeatEnabled`` is a boolean. S18: the concurrent-run
+    limit is also written under ``runtime.heartbeat``, where the importer reads it.
 
     The turns/concurrency caps are role-derived integers (ADR-027); only the brief-driven
     heartbeat toggle can carry an operator-shaped value, so it is the one field checked here.
@@ -314,6 +318,17 @@ def _check_run_policy_fields(yaml_text: str) -> list[str]:
             v.append(
                 f"S16: agent {slug!r} runPolicy.heartbeatEnabled must be a boolean, "
                 f"got {run_policy['heartbeatEnabled']!r}"
+            )
+        # S18 (ADR-054): the importer reads the concurrent-run limit from
+        # runtime.heartbeat, never from runPolicy, so the two must say the same.
+        runtime = agent.get("runtime")
+        heartbeat = runtime.get("heartbeat") if isinstance(runtime, dict) else None
+        carried = heartbeat.get("maxConcurrentRuns") if isinstance(heartbeat, dict) else None
+        stated = run_policy.get("maxConcurrentRuns")
+        if stated is not None and carried != stated:
+            v.append(
+                f"S18: agent {slug!r} runPolicy.maxConcurrentRuns is {stated!r} but "
+                f"runtime.heartbeat.maxConcurrentRuns, which Paperclip imports, is {carried!r}"
             )
     return v
 

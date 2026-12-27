@@ -58,8 +58,9 @@ actually refuses is a zip with data descriptors, which Finder's Compress writes.
 compared with their files: names, reporting lines, models, budgets, instruction files, skill
 lists, project leads, tasks and routine schedules all matched. The import warns once for each
 built-in skill an agent lists ("not present in the package"); those are attached from the
-instance's own catalog. The per-agent `runPolicy` block is not read by the importer, so turn and
-concurrency limits are set on each agent after import. v2026.1221.0 has not been imported into;
+instance's own catalog. Each agent's concurrent-run limit arrives (it is written
+under `runtime.heartbeat`, which the importer reads). The turn cap does not: set it on each agent
+after import. v2026.1221.0 has not been imported into;
 its import reader is unchanged.
 
 ## Agent Skills

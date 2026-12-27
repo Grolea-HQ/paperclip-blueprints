@@ -35,17 +35,48 @@ def test_s16_run_policy_heartbeat_must_be_boolean() -> None:
     ok = (
         "agents:\n  ceo:\n    runPolicy:\n      maxTurnsPerRun: 30\n"
         "      maxConcurrentRuns: 1\n      heartbeatEnabled: false\n"
+        "    runtime:\n      heartbeat:\n        maxConcurrentRuns: 1\n"
     )
     assert _check_run_policy_fields(ok) == []
 
     bad = (
         "agents:\n  ceo:\n    runPolicy:\n      maxTurnsPerRun: 30\n"
         "      maxConcurrentRuns: 1\n      heartbeatEnabled: maybe\n"
+        "    runtime:\n      heartbeat:\n        maxConcurrentRuns: 1\n"
     )
     problems = _check_run_policy_fields(bad)
     assert len(problems) == 1
     assert "S16" in problems[0]
     assert "ceo" in problems[0]
+
+
+def test_s18_concurrent_run_limit_is_carried_where_the_importer_reads_it() -> None:
+    from paperclip_blueprints.validators.schema_shape import _check_run_policy_fields
+
+    policy = (
+        "agents:\n  ceo:\n    runPolicy:\n      maxTurnsPerRun: 30\n      maxConcurrentRuns: 2\n"
+    )
+    carried = policy + "    runtime:\n      heartbeat:\n        maxConcurrentRuns: 2\n"
+    assert _check_run_policy_fields(carried) == []
+
+    missing = _check_run_policy_fields(policy)
+    assert len(missing) == 1
+    assert missing[0].startswith("S18: agent 'ceo'")
+
+    differs = policy + "    runtime:\n      heartbeat:\n        maxConcurrentRuns: 1\n"
+    assert "S18" in _check_run_policy_fields(differs)[0]
+
+
+def test_every_rendered_agent_carries_its_concurrent_run_limit_for_import() -> None:
+    from paperclip_blueprints.validators.import_reader import read_document
+
+    _, files = _valid()
+    agents = read_document(files[".paperclip.yaml"])["agents"]
+    assert agents
+    for slug, agent in agents.items():
+        limit = agent["runPolicy"]["maxConcurrentRuns"]
+        assert isinstance(limit, int) and limit >= 1, slug
+        assert agent["runtime"] == {"heartbeat": {"maxConcurrentRuns": limit}}, slug
 
 
 def test_valid_single_bundle_passes() -> None:

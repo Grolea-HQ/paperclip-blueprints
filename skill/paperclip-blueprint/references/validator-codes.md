@@ -10,7 +10,7 @@ A violation line always starts with its code, for example
 ## Contents
 
 - [How to act on a violation](#how-to-act-on-a-violation)
-- [Schema shape: S1–S17](#schema-shape-s1s17)
+- [Schema shape: S1–S18](#schema-shape-s1s18)
 - [Integrity: I1–I16](#integrity-i1i16)
 - [Governance delivery: V-gov, V-idle](#governance-delivery-v-gov-v-idle)
 - [Checks at accept](#checks-at-accept)
@@ -28,7 +28,7 @@ violation is a defect in the tool or an inconsistent brief, never something to w
 show it to the user. `render` never lists a driver code under `redo`, whatever file the
 violation names.
 
-## Schema shape: S1–S17
+## Schema shape: S1–S18
 
 | Code | Rule | Owner |
 |---|---|---|
@@ -49,6 +49,7 @@ violation names.
 | S15 | Every recurring task has a `routines.<slug>` block and every routine block has a recurring task | Driver |
 | S16 | Every emitted `runPolicy.heartbeatEnabled` is a boolean | Driver; check the brief's section 12 |
 | S17 | Every frontmatter and `.paperclip.yaml` value reads the same through Paperclip's import reader as through a YAML parser (no single-quoted scalar, no inline list of bare items) | Driver |
+| S18 | Each agent's concurrent-run limit is also written under `runtime.heartbeat`, where Paperclip's import reads it | Driver |
 
 ## Integrity: I1–I16
 

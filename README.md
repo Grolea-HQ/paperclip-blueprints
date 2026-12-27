@@ -66,7 +66,7 @@ Good to know:
 
 - If you edit the bundle, remake the zip with `zip -r my-company.zip <bundle-dir>`. Don't use Finder's Compress: it writes a kind of zip that Paperclip's importer refuses (checked against v2026.1214.0).
 - **The browser import starts agents and routines paused** (the option is ticked by default). Activate them when you have reviewed the company.
-- **The terminal import has no pause option** (checked against v2026.1214.0 and v2026.1221.0): routines are active straight away and run on their schedule. Use the browser if you want to look first.
+- **The terminal import has no pause option** (checked against v2026.1214.0 and v2026.1221.0): routines are active straight away and run on their schedule. Agents show as paused at first, while Paperclip checks their setup. Use the browser if you want to look first.
 - Each project's owner is imported as its lead, and each agent arrives with the skills its `AGENTS.md` lists.
 - Importing over an existing company uses Paperclip's default collision strategy, which duplicates agents and projects with a `-2` suffix.
 
@@ -87,7 +87,7 @@ Give it a brief describing a company's identity, north star, goals, and constrai
 
 **How governance reaches agents.** An imported company is database-backed — there is no company-root filesystem for agents to read. So the constitution and rules each agent enforces are folded into its `AGENTS.md` (the carrier the import surfaces to the agent), the board-approval gate ships as a `.paperclip.yaml` company setting, and schedule-driven work becomes routines. `OPERATIONS.md` stays as the operator's readable operating manual, not an agent-facing file.
 
-**Per-agent run-policy caps.** Each agent's `runPolicy` block in `.paperclip.yaml` records a turn cap and concurrent-run limit derived from its role. Section 12 of the brief overrides them per agent, including turning a heartbeat off. Paperclip's own import does not apply this block (checked against v2026.1214.0): it is a record of what you stated, so set the limits on each agent after import.
+**Per-agent run-policy caps.** Each agent gets a turn cap and a concurrent-run limit derived from its role, recorded in its `runPolicy` block in `.paperclip.yaml`. Section 12 of the brief overrides them per agent, including turning a heartbeat off. Paperclip's import applies the concurrent-run limit. It does not apply the turn cap (checked against v2026.1214.0), so set that on each agent after import.
 
 **Stated settings.** Section 10 puts named agents on another model tier or adapter. After generation, every section 10 and 12 line is checked against the written `.paperclip.yaml`, and a setting that did not land is reported as a failure. Each agent's monthly budget is sized within your capital cap from the model it runs on and how often it works.
 
