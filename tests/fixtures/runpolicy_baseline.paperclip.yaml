@@ -14,6 +14,9 @@ agents:
     runPolicy:
       maxTurnsPerRun: 30
       maxConcurrentRuns: 1
+    runtime:
+      heartbeat:
+        maxConcurrentRuns: 1
   engineer:
     adapter:
       type: claude_local
@@ -22,6 +25,9 @@ agents:
     runPolicy:
       maxTurnsPerRun: 30
       maxConcurrentRuns: 2
+    runtime:
+      heartbeat:
+        maxConcurrentRuns: 2
 projects:
   launch-v1:
     leadAgentSlug: engineer

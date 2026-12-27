@@ -30,7 +30,9 @@ The importer gave two kinds of warning:
 - One warning per built-in skill an agent lists, saying the skill is not in the package. Those
   skills are in the instance's own catalog and were attached.
 
-**Not applied by import:** the per-agent `runPolicy` block. The importer does not read it.
+**Run limits.** The importer does not read the per-agent `runPolicy` block. Each agent's
+concurrent-run limit is also written under `runtime.heartbeat`, which it does read (ADR-054); an
+import on 2026-12-27 showed the stated limits arriving. The turn cap is not applied by import.
 
 ### Bundles generated before ADR-053
 
