@@ -119,6 +119,27 @@ Segment sizing (site count per segment) is QA Lead's operating judgement, not Bo
 requirement is "sized to finish inside one agent run"; 8–9 sites is one implementation of it,
 not the rule itself.
 
+**Evidence (2026-12-28), for amendment 3 — the orphaned mutator is observed, not inferred.**
+Amendment 3 reasoned from F-2, where "the second harness outlived the run that started it". The
+same property has now been measured directly, through a different mechanism: a sweep's agent run
+was deliberately killed mid-mutation as part of ADR-055 clause 4's acceptance test (BLUA-61,
+finding F-61.2). The kill was issued at `15:29:56.986Z` and the agent process confirmed dead; the
+sweep it had launched **continued for a further 21 seconds**, writing `complete` at `15:30:17Z`
+with its mutation applied, its suite run, its restore verified and its lock released.
+
+So a sweep does not notice the death of the run that started it. Two consequences for this
+section, both narrower than a decision:
+
+- Amendment 3's premise holds for agent-process death as well as harness crash. A lock whose
+  holder is dead is not evidence that mutation has stopped, which is exactly why the amendment
+  treats a stale lock as unknown tree integrity rather than a file to remove.
+- The outcome here was benign — the orphan restored itself and released the lock — *only* because
+  nothing else was contending for that tree. The lock is what stands between that and a second
+  sweep starting against a tree still being mutated.
+
+This is confirmatory evidence for a rationale the Board already adopted; it revises nothing in the
+ruling above and was not routed to the Board. Appended on Head of Engineering's instruction.
+
 ## Consequences
 
 - 27 emission sites, spanning 10 guard IDs with zero protected sites, are not usable as
